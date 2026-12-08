@@ -1,0 +1,330 @@
+import React, { useRef, useState } from 'react';
+import { X, Film, Download, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { AspectRatio, ProjectData, ResolutionPreset } from '../types';
+import { VIDEO_TEMPLATES, getResolutionDimensions } from '../templates';
+import { ImageCache, render2DFrame } from '../engine/canvas2dRenderer';
+import { Three3DRenderer } from '../engine/three3dRenderer';
+import { sharedAudioAnalyzer } from '../utils/audioAnalyzer';
+
+interface ExportModalProps {
+  project: ProjectData;
+  imageCache: ImageCache;
+  onClose: () => void;
+  onUpdateProjectMeta: (patch: Partial<ProjectData>) => void;
+}
+
+export const ExportModal: React.FC<ExportModalProps> = ({
+  project,
+  imageCache,
+  onClose,
+  onUpdateProjectMeta,
+}) => {
+  const [status, setStatus] = useState<'idle' | 'rendering' | 'complete' | 'error'>('idle');
+  const [progress, setProgress] = useState(0);
+  const [frameInfo, setFrameInfo] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [outputUrl, setOutputUrl] = useState('');
+  const [outputFilename, setOutputFilename] = useState(
+    `${project.name.replace(/[^a-zA-Z0-9_-]/g, '_') || 'lyric_video'}.mp4`
+  );
+  const wsRef = useRef<WebSocket | null>(null);
+  const cancelFlagRef = useRef(false);
+
+  const dims = getResolutionDimensions(project.aspectRatio, project.resolution);
+  const duration = Math.max(
+    project.audioDuration || 0,
+    project.lyrics.reduce((mx, l) => Math.max(mx, l.endTime), 0),
+    8
+  );
+  const totalFrames = Math.max(1, Math.ceil(duration * project.fps));
+
+  const startLocalRender = async () => {
+    cancelFlagRef.current = false;
+    setStatus('rendering');
+    setProgress(0);
+    setErrorMsg('');
+    setOutputUrl('');
+
+    const activeTemplate = VIDEO_TEMPLATES.find((t) => t.id === project.templateId) || VIDEO_TEMPLATES[0];
+    const is3D = activeTemplate.engine === '3d';
+
+    // Offscreen render canvas at exact target resolution
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = dims.width;
+    offCanvas.height = dims.height;
+
+    let threeRenderer: Three3DRenderer | null = null;
+    if (is3D) {
+      threeRenderer = new Three3DRenderer(offCanvas);
+    }
+    const ctx2d = !is3D ? offCanvas.getContext('2d')! : null;
+
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws/render`);
+    wsRef.current = ws;
+
+    let renderDone = false;
+
+    const waitForAck = () =>
+      new Promise<void>((resolve, reject) => {
+        if (renderDone || ws.readyState !== WebSocket.OPEN) {
+          resolve();
+          return;
+        }
+        const handler = (ev: MessageEvent) => {
+          if (typeof ev.data !== 'string') return;
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'ack' || msg.type === 'ready' || msg.type === 'complete') {
+            ws.removeEventListener('message', handler);
+            resolve();
+          } else if (msg.type === 'error') {
+            ws.removeEventListener('message', handler);
+            reject(new Error(msg.message));
+          }
+        };
+        ws.addEventListener('message', handler);
+      });
+
+    ws.onmessage = (ev) => {
+      if (typeof ev.data !== 'string') return;
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'progress') {
+        setProgress(msg.percent);
+        setFrameInfo(`Encoding frame ${msg.frame} / ${msg.totalFrames}`);
+      } else if (msg.type === 'complete') {
+        renderDone = true;
+        setProgress(100);
+        setStatus('complete');
+        setOutputUrl(msg.url);
+        threeRenderer?.dispose();
+      } else if (msg.type === 'error') {
+        renderDone = true;
+        setStatus('error');
+        setErrorMsg(msg.message);
+        threeRenderer?.dispose();
+      }
+    };
+
+    ws.onerror = () => {
+      if (!renderDone) {
+        setStatus('error');
+        setErrorMsg('WebSocket connection to local FFmpeg server failed.');
+      }
+      threeRenderer?.dispose();
+    };
+
+    ws.onclose = () => {
+      if (!renderDone && !cancelFlagRef.current) {
+        setStatus((prev) => (prev === 'rendering' ? 'error' : prev));
+        setErrorMsg((prev) => prev || 'Connection to local render server closed unexpectedly.');
+      }
+      threeRenderer?.dispose();
+    };
+
+    ws.onopen = async () => {
+      try {
+        const readyPromise = waitForAck();
+        ws.send(
+          JSON.stringify({
+            type: 'start',
+            projectId: project.id,
+            width: dims.width,
+            height: dims.height,
+            fps: project.fps,
+            totalFrames,
+            audioFilename: project.audio?.filename || null,
+            outputFilename,
+          })
+        );
+        await readyPromise;
+
+        for (let f = 0; f < totalFrames; f++) {
+          if (renderDone || ws.readyState !== WebSocket.OPEN) break;
+          if (cancelFlagRef.current) {
+            ws.send(JSON.stringify({ type: 'cancel' }));
+            threeRenderer?.dispose();
+            return;
+          }
+
+          const t = f / project.fps;
+          const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(t, project.settings.visualizerReactivity);
+
+          if (is3D && threeRenderer) {
+            threeRenderer.render(dims.width, dims.height, t, project, audioFrame);
+          } else if (ctx2d) {
+            render2DFrame(ctx2d, dims.width, dims.height, t, project, audioFrame, imageCache);
+          }
+
+          const blob = await new Promise<Blob>((res) =>
+            offCanvas.toBlob((b) => res(b!), 'image/jpeg', 0.92)
+          );
+          const buf = await blob.arrayBuffer();
+          const ackPromise = waitForAck();
+          ws.send(buf);
+          await ackPromise;
+
+          setProgress(Math.min(98, Math.round(((f + 1) / totalFrames) * 100)));
+          setFrameInfo(`Rendered ${f + 1} / ${totalFrames} frames`);
+        }
+
+        setFrameInfo('Finalizing MP4 & muxing audio...');
+        ws.send(JSON.stringify({ type: 'finish' }));
+      } catch (err) {
+        setStatus('error');
+        setErrorMsg((err as Error).message);
+        threeRenderer?.dispose();
+      }
+    };
+  };
+
+  const handleCancel = () => {
+    cancelFlagRef.current = true;
+    wsRef.current?.close();
+    setStatus('idle');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-lg rounded-xl border border-zinc-800 bg-[#11131b] shadow-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Film className="w-4 h-4 text-violet-400" />
+            <span>Export Local MP4 (FFmpeg)</span>
+          </div>
+          <button onClick={onClose} disabled={status === 'rendering'} className="text-zinc-400 hover:text-white disabled:opacity-40">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4 text-xs">
+          <div className="grid grid-cols-3 gap-2">
+            <label className="space-y-1">
+              <span className="text-zinc-400">Aspect Ratio</span>
+              <select
+                disabled={status === 'rendering'}
+                value={project.aspectRatio}
+                onChange={(e) => onUpdateProjectMeta({ aspectRatio: e.target.value as AspectRatio })}
+                className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+              >
+                <option value="16:9">16:9 Landscape</option>
+                <option value="9:16">9:16 Portrait</option>
+                <option value="1:1">1:1 Square</option>
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-zinc-400">Resolution</span>
+              <select
+                disabled={status === 'rendering'}
+                value={project.resolution}
+                onChange={(e) => onUpdateProjectMeta({ resolution: e.target.value as ResolutionPreset })}
+                className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+              >
+                <option value="720p">720p HD</option>
+                <option value="1080p">1080p Full HD</option>
+                <option value="4k">4K Ultra HD</option>
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-zinc-400">Frame Rate</span>
+              <select
+                disabled={status === 'rendering'}
+                value={project.fps}
+                onChange={(e) => onUpdateProjectMeta({ fps: Number(e.target.value) as 30 | 60 })}
+                className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+              >
+                <option value={30}>30 FPS</option>
+                <option value={60}>60 FPS</option>
+              </select>
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span className="text-zinc-400">Output Filename</span>
+            <input
+              disabled={status === 'rendering'}
+              value={outputFilename}
+              onChange={(e) => setOutputFilename(e.target.value)}
+              className="w-full rounded bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-zinc-100 font-mono"
+            />
+          </label>
+
+          <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 space-y-1 text-[11px] text-zinc-400">
+            <div className="flex justify-between">
+              <span>Target Dimensions:</span>
+              <span className="text-zinc-200 font-mono">{dims.width} × {dims.height}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Total Duration / Frames:</span>
+              <span className="text-zinc-200 font-mono">{duration.toFixed(1)}s ({totalFrames} frames)</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Audio Sync:</span>
+              <span className="text-emerald-400">{project.audio ? `${project.audio.name} (320kbps AAC)` : 'Silent (no audio uploaded)'}</span>
+            </div>
+          </div>
+
+          {status === 'rendering' && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-zinc-300">
+                <span className="flex items-center gap-1.5">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-400" />
+                  {frameInfo}
+                </span>
+                <span className="font-mono font-semibold text-violet-300">{progress}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
+                <div className="h-full bg-violet-500 transition-all duration-150" style={{ width: `${progress}%` }} />
+              </div>
+            </div>
+          )}
+
+          {status === 'error' && (
+            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/40 text-red-300 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {status === 'complete' && (
+            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 space-y-2">
+              <div className="flex items-center gap-2 font-semibold">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>MP4 Rendered Locally!</span>
+              </div>
+              <a
+                href={outputUrl}
+                download={outputFilename}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Save MP4 File
+              </a>
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3 border-t border-zinc-800 bg-[#0d0f15] flex justify-end gap-2">
+          {status === 'rendering' ? (
+            <button onClick={handleCancel} className="px-4 py-1.5 rounded bg-red-600/80 hover:bg-red-600 text-xs font-medium text-white">
+              Cancel Render
+            </button>
+          ) : (
+            <>
+              <button onClick={onClose} className="px-4 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200">
+                Close
+              </button>
+              <button
+                onClick={startLocalRender}
+                className="px-4 py-1.5 rounded bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white"
+              >
+                Render MP4 Locally
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

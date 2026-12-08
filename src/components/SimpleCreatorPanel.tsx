@@ -1,0 +1,499 @@
+import React, { useState } from 'react';
+import {
+  Music,
+  Image as ImageIcon,
+  FileText,
+  Sliders,
+  Upload,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import { CustomizationSettings, LyricLine, ProjectData } from '../types';
+import { FONT_OPTIONS } from '../templates';
+import { formatTimecode, parseAutoLyrics, splitPlainLyrics } from '../utils/lyricsParser';
+
+interface SimpleCreatorPanelProps {
+  project: ProjectData;
+  onSeek: (t: number) => void;
+  onUploadAudio: (file: File) => void;
+  onUploadCoverImage: (file: File) => void;
+  onUploadBannerImage: (file: File) => void;
+  onUploadChannelLogo: (file: File) => void;
+  onSetLyrics: (lyrics: LyricLine[]) => void;
+  onUpdateLyric: (id: string, patch: Partial<LyricLine>) => void;
+  onUpdateSettings: (patch: Partial<CustomizationSettings>) => void;
+  onSetTapSyncIndex: (idx: number) => void;
+}
+
+export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
+  project,
+  onSeek,
+  onUploadAudio,
+  onUploadCoverImage,
+  onUploadBannerImage,
+  onUploadChannelLogo,
+  onSetLyrics,
+  onUpdateLyric,
+  onUpdateSettings,
+  onSetTapSyncIndex,
+}) => {
+  const [pasteBox, setPasteBox] = useState('');
+  const [showLyricsList, setShowLyricsList] = useState(false);
+
+  const coverAsset = project.images.find((i) => i.id === project.albumCoverImageId);
+  const bannerAsset = project.images.find((i) => i.id === project.activeBackgroundImageId);
+
+  const handleLyricsFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const text = await f.text();
+    onSetLyrics(parseAutoLyrics(text, f.name));
+    onSetTapSyncIndex(0);
+  };
+
+  return (
+    <div className="w-[380px] shrink-0 border-r border-zinc-800 bg-[#0d0f15] h-full overflow-y-auto p-3.5 space-y-3.5">
+      {/* 1. SONG MP3 + COVER + BANNER BG */}
+      <section className="p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/50 space-y-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+          <span className="w-5 h-5 rounded-full bg-violet-600/25 text-violet-300 flex items-center justify-center text-[11px]">1</span>
+          <span>Song & Artwork</span>
+        </div>
+
+        <label className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-dashed border-zinc-700 hover:border-violet-500 bg-zinc-950/70 cursor-pointer transition">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Music className="w-4 h-4 text-violet-400 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-zinc-200 truncate">
+                {project.audio ? project.audio.name : 'Upload Song (MP3 / WAV)'}
+              </div>
+              {project.audio && (
+                <div className="text-[10px] text-emerald-400">
+                  Loaded • {formatTimecode(project.audioDuration)}
+                </div>
+              )}
+            </div>
+          </div>
+          <span className="px-2 py-1 rounded bg-zinc-800 text-[10px] font-medium text-zinc-300 shrink-0">
+            {project.audio ? 'Change' : 'Browse'}
+          </span>
+          <input
+            type="file"
+            accept=".mp3,.wav,audio/mpeg,audio/wav"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onUploadAudio(f);
+            }}
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="rounded-lg border border-dashed border-zinc-700 hover:border-emerald-500 bg-zinc-950/70 p-2 cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center transition min-h-[82px] relative overflow-hidden">
+            {coverAsset ? (
+              <>
+                <img src={coverAsset.url} alt="Cover" className="absolute inset-0 w-full h-full object-cover opacity-45" />
+                <span className="relative z-10 text-[11px] font-semibold text-white bg-black/65 px-2 py-0.5 rounded">Cover Art ✓</span>
+              </>
+            ) : (
+              <>
+                <ImageIcon className="w-4 h-4 text-emerald-400" />
+                <span className="text-[11px] text-zinc-300 font-medium">Cover Image</span>
+              </>
+            )}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) onUploadCoverImage(f);
+              }}
+            />
+          </label>
+
+          <label className="rounded-lg border border-dashed border-zinc-700 hover:border-sky-500 bg-zinc-950/70 p-2 cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center transition min-h-[82px] relative overflow-hidden">
+            {bannerAsset ? (
+              <>
+                <img src={bannerAsset.url} alt="Banner" className="absolute inset-0 w-full h-full object-cover opacity-45" />
+                <span className="relative z-10 text-[11px] font-semibold text-white bg-black/65 px-2 py-0.5 rounded">Banner BG ✓</span>
+              </>
+            ) : (
+              <>
+                <Upload className="w-4 h-4 text-sky-400" />
+                <span className="text-[11px] text-zinc-300 font-medium">Banner / BG</span>
+              </>
+            )}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) onUploadBannerImage(f);
+              }}
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            value={project.settings.songTitle}
+            onChange={(e) => onUpdateSettings({ songTitle: e.target.value })}
+            placeholder="Song Title"
+            className="rounded-md bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-violet-500"
+          />
+          <input
+            value={project.settings.artistName}
+            onChange={(e) => onUpdateSettings({ artistName: e.target.value })}
+            placeholder="Artist Name"
+            className="rounded-md bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-violet-500"
+          />
+        </div>
+      </section>
+
+      {/* 2. LYRICS (LRC / SRT / ASS OR PLAIN TEXT) */}
+      <section className="p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/50 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+            <span className="w-5 h-5 rounded-full bg-violet-600/25 text-violet-300 flex items-center justify-center text-[11px]">2</span>
+            <span>Lyrics</span>
+          </div>
+          <span className="text-[11px] text-zinc-400">{project.lyrics.length} lines</span>
+        </div>
+
+        <label className="flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-dashed border-zinc-700 hover:border-violet-500 bg-zinc-950/70 cursor-pointer text-xs text-zinc-200 transition">
+          <FileText className="w-4 h-4 text-violet-400" />
+          <span>Upload LRC / SRT / ASS File</span>
+          <input type="file" accept=".lrc,.srt,.ass,.ssa,.txt" className="hidden" onChange={handleLyricsFile} />
+        </label>
+
+        <textarea
+          value={pasteBox}
+          onChange={(e) => setPasteBox(e.target.value)}
+          placeholder="No LRC file? Paste plain lyrics here (one line per row), click Load, then use the Sync button on the player bar!"
+          className="w-full h-20 rounded-md bg-zinc-950 border border-zinc-800 p-2 text-xs text-zinc-200 focus:outline-none focus:border-violet-500"
+        />
+
+        <button
+          onClick={() => {
+            if (!pasteBox.trim()) return;
+            const isTimed = /\[\d+:\d+/.test(pasteBox) || pasteBox.includes('-->') || pasteBox.includes('Dialogue:');
+            onSetLyrics(isTimed ? parseAutoLyrics(pasteBox) : splitPlainLyrics(pasteBox));
+            onSetTapSyncIndex(0);
+          }}
+          className="w-full py-1.5 rounded-md bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition"
+        >
+          Load Pasted Lyrics
+        </button>
+
+        <button
+          onClick={() => setShowLyricsList(!showLyricsList)}
+          className="w-full flex items-center justify-between text-[11px] text-zinc-400 hover:text-zinc-200 pt-1"
+        >
+          <span>Edit timestamps / lines ({project.lyrics.length})</span>
+          {showLyricsList ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </button>
+
+        {showLyricsList && (
+          <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+            {project.lyrics.map((ln, idx) => (
+              <div key={ln.id} className="flex items-center gap-1.5 text-[11px] bg-zinc-950 p-1.5 rounded border border-zinc-800">
+                <button
+                  onClick={() => {
+                    onSeek(ln.startTime);
+                    onSetTapSyncIndex(idx);
+                  }}
+                  className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:text-white"
+                  title="Jump to line & set as next sync target"
+                >
+                  #{idx + 1}
+                </button>
+                <input
+                  value={ln.text}
+                  onChange={(e) => onUpdateLyric(ln.id, { text: e.target.value })}
+                  className="flex-1 bg-transparent text-zinc-200 focus:outline-none min-w-0"
+                />
+                <input
+                  type="number"
+                  step="0.1"
+                  value={ln.startTime}
+                  onChange={(e) => onUpdateLyric(ln.id, { startTime: Math.max(0, Number(e.target.value)) })}
+                  className="w-12 bg-zinc-900 border border-zinc-800 rounded px-1 text-[10px] font-mono text-zinc-300"
+                />
+                <button
+                  onClick={() => onSetLyrics(project.lyrics.filter((l) => l.id !== ln.id))}
+                  className="text-zinc-500 hover:text-red-400"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 3. LOOK & VISUALIZER TUNING */}
+      <section className="p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/50 space-y-3 text-xs">
+        <div className="flex items-center gap-2 font-semibold text-zinc-100">
+          <Sliders className="w-3.5 h-3.5 text-violet-400" />
+          <span>Disc Style, Lyrics & Visualizer</span>
+        </div>
+
+        {/* Cover / Rotating Disc Style */}
+        <div className="space-y-1">
+          <span className="text-[11px] text-zinc-400">Left Cover / Rotating Disc Style</span>
+          <select
+            value={project.settings.coverStyle || 'sleeve-vinyl-right'}
+            onChange={(e) =>
+              onUpdateSettings({ coverStyle: e.target.value as CustomizationSettings['coverStyle'] })
+            }
+            className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+          >
+            <option value="sleeve-vinyl-right">Album Sleeve + Rotating Vinyl (Peeking)</option>
+            <option value="turntable-disc">Full Rotating Turntable + Tonearm</option>
+            <option value="floating-vinyl-glow">Spinning Vinyl + Neon Glow Ring</option>
+            <option value="cd-jewel">Spinning Iridescent CD Disc</option>
+            <option value="cover-only">Clean Rounded Cover Only</option>
+          </select>
+        </div>
+
+        {/* Visualizer Variant & Placement */}
+        <div className="p-2.5 rounded-lg bg-zinc-950/80 border border-zinc-800 space-y-2.5">
+          <label className="flex items-center justify-between text-[11px] font-medium text-zinc-200">
+            <span>Enable Audio Visualizer</span>
+            <input
+              type="checkbox"
+              checked={project.settings.visualizerEnabled}
+              onChange={(e) => onUpdateSettings({ visualizerEnabled: e.target.checked })}
+            />
+          </label>
+
+          {project.settings.visualizerEnabled && (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">Visualizer Variant</span>
+                  <select
+                    value={project.settings.visualizerVariant || 'layered-wave'}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        visualizerVariant: e.target.value as CustomizationSettings['visualizerVariant'],
+                      })
+                    }
+                    className="w-full rounded bg-zinc-900 border border-zinc-800 px-1.5 py-1 text-[11px] text-zinc-100"
+                  >
+                    <option value="stereo-lcr">Stereo Left — Center — Right (3D Audio)</option>
+                    <option value="layered-wave">Layered Gradient Wave</option>
+                    <option value="mirrored-wave">Mirrored Symmetric Wave</option>
+                    <option value="bars">Equalizer Bars</option>
+                    <option value="circular-ring">Circular Spectrum Ring</option>
+                    <option value="spectrum-line">Smooth Glow Line</option>
+                    <option value="dual-dots">Dot Matrix Equalizer</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">Placement</span>
+                  <select
+                    value={project.settings.visualizerPlacement || 'under-cover'}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        visualizerPlacement: e.target.value as CustomizationSettings['visualizerPlacement'],
+                      })
+                    }
+                    className="w-full rounded bg-zinc-900 border border-zinc-800 px-1.5 py-1 text-[11px] text-zinc-100"
+                  >
+                    <option value="under-cover">Under Cover / Disc</option>
+                    <option value="bottom-full">Bottom Full-Width</option>
+                    <option value="under-lyrics">Under Lyrics</option>
+                    <option value="custom">Custom Position</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-zinc-400">Move X ({project.settings.visualizerX || 0}%)</span>
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    value={project.settings.visualizerX || 0}
+                    onChange={(e) => onUpdateSettings({ visualizerX: Number(e.target.value) })}
+                    className="w-full"
+                  />
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-zinc-400">Move Y ({project.settings.visualizerY || 0}%)</span>
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    value={project.settings.visualizerY || 0}
+                    onChange={(e) => onUpdateSettings({ visualizerY: Number(e.target.value) })}
+                    className="w-full"
+                  />
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-zinc-400">Size ({(project.settings.visualizerScale || 1).toFixed(1)}x)</span>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={2.0}
+                    step={0.1}
+                    value={project.settings.visualizerScale || 1}
+                    onChange={(e) => onUpdateSettings({ visualizerScale: Number(e.target.value) })}
+                    className="w-full"
+                  />
+                </label>
+              </div>
+            </>
+          )}
+        </div>
+
+        <select
+          value={project.settings.fontFamily}
+          onChange={(e) => onUpdateSettings({ fontFamily: e.target.value })}
+          className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+        >
+          {FONT_OPTIONS.map((f) => (
+            <option key={f.label} value={f.value}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+
+        <div className="grid grid-cols-3 gap-2">
+          <label className="flex items-center justify-between bg-zinc-950 px-2 py-1.5 rounded border border-zinc-800">
+            <span className="text-[10px] text-zinc-400">Lyrics</span>
+            <input
+              type="color"
+              value={project.settings.textColor}
+              onChange={(e) => onUpdateSettings({ textColor: e.target.value })}
+              className="w-5 h-5 bg-transparent cursor-pointer"
+            />
+          </label>
+          <label className="flex items-center justify-between bg-zinc-950 px-2 py-1.5 rounded border border-zinc-800">
+            <span className="text-[10px] text-zinc-400">Viz 1</span>
+            <input
+              type="color"
+              value={project.settings.visualizerColor}
+              onChange={(e) => onUpdateSettings({ visualizerColor: e.target.value })}
+              className="w-5 h-5 bg-transparent cursor-pointer"
+            />
+          </label>
+          <label className="flex items-center justify-between bg-zinc-950 px-2 py-1.5 rounded border border-zinc-800">
+            <span className="text-[10px] text-zinc-400">Viz 2</span>
+            <input
+              type="color"
+              value={project.settings.secondaryColor}
+              onChange={(e) => onUpdateSettings({ secondaryColor: e.target.value })}
+              className="w-5 h-5 bg-transparent cursor-pointer"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-1">
+            <span className="text-[10px] text-zinc-400">Text Size ({project.settings.fontSize}px)</span>
+            <input
+              type="range"
+              min={32}
+              max={90}
+              value={project.settings.fontSize}
+              onChange={(e) => onUpdateSettings({ fontSize: Number(e.target.value) })}
+              className="w-full"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[10px] text-zinc-400">BG Blur ({project.settings.backgroundBlur}px)</span>
+            <input
+              type="range"
+              min={0}
+              max={40}
+              value={project.settings.backgroundBlur}
+              onChange={(e) => onUpdateSettings({ backgroundBlur: Number(e.target.value) })}
+              className="w-full"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* 4. YOUTUBE CHANNEL & SUBSCRIBE OVERLAY */}
+      <section className="p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/50 space-y-2.5 text-xs">
+        <div className="flex items-center justify-between font-semibold text-zinc-100">
+          <span>YouTube Channel & CTA</span>
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/15 text-red-400">@mytunes</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex items-center justify-between bg-zinc-950 px-2.5 py-1.5 rounded border border-zinc-800 text-[11px] text-zinc-200">
+            <span>Channel Badge</span>
+            <input
+              type="checkbox"
+              checked={Boolean(project.settings.showChannelBadge)}
+              onChange={(e) => onUpdateSettings({ showChannelBadge: e.target.checked })}
+            />
+          </label>
+          <label className="flex items-center justify-between bg-zinc-950 px-2.5 py-1.5 rounded border border-zinc-800 text-[11px] text-zinc-200">
+            <span>Subscribe & Like</span>
+            <input
+              type="checkbox"
+              checked={Boolean(project.settings.showSubscribeLike)}
+              onChange={(e) => onUpdateSettings({ showSubscribeLike: e.target.checked })}
+            />
+          </label>
+        </div>
+
+        {(project.settings.showChannelBadge || project.settings.showSubscribeLike) && (
+          <div className="space-y-2 pt-1">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={project.settings.channelName || ''}
+                onChange={(e) => onUpdateSettings({ channelName: e.target.value })}
+                placeholder="Channel Name"
+                className="rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+              />
+              <input
+                value={project.settings.channelHandle || ''}
+                onChange={(e) => onUpdateSettings({ channelHandle: e.target.value })}
+                placeholder="@mytunes"
+                className="rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded border border-dashed border-zinc-700 hover:border-red-500 bg-zinc-950 cursor-pointer text-[11px] text-zinc-200">
+                <Upload className="w-3.5 h-3.5 text-red-400" />
+                <span>{project.channelLogoImageId ? 'Logo ✓' : 'Channel Logo'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) onUploadChannelLogo(f);
+                  }}
+                />
+              </label>
+
+              <select
+                value={project.settings.youtubeCorner || 'top-left'}
+                onChange={(e) =>
+                  onUpdateSettings({ youtubeCorner: e.target.value as CustomizationSettings['youtubeCorner'] })
+                }
+                className="rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-[11px] text-zinc-200"
+              >
+                <option value="top-left">Top Left</option>
+                <option value="top-right">Top Right</option>
+                <option value="bottom-left">Bottom Left</option>
+              </select>
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};

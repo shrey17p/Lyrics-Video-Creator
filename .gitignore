@@ -1,0 +1,7 @@
+node_modules/
+dist/
+workspace_projects/
+models/
+bin/
+.DS_Store
+*.log
