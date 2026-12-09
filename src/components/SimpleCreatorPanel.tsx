@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Music,
   Image as ImageIcon,
@@ -15,6 +15,7 @@ import {
 import { CustomizationSettings, LyricLine, ProjectData } from '../types';
 import { FONT_OPTIONS } from '../templates';
 import { formatTimecode, parseAutoLyrics, splitPlainLyrics } from '../utils/lyricsParser';
+import { isLocalServerAvailable } from '../utils/storageClient';
 
 interface SimpleCreatorPanelProps {
   project: ProjectData;
@@ -53,6 +54,11 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
   const [bannerUrl, setBannerUrl] = useState('');
   const [bannerBusy, setBannerBusy] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [hasLocalServer, setHasLocalServer] = useState(false);
+
+  useEffect(() => {
+    isLocalServerAvailable().then(setHasLocalServer);
+  }, []);
 
   const coverAsset = project.images.find((i) => i.id === project.albumCoverImageId);
   const bannerAsset = project.images.find((i) => i.id === project.activeBackgroundImageId);
@@ -102,41 +108,43 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
           />
         </label>
 
-        {/* Paste YouTube URL for Song + Captions */}
-        <div className="space-y-1">
-          <div className="flex gap-1.5">
-            <div className="flex-1 flex items-center gap-1.5 rounded-md bg-zinc-950 border border-zinc-800 px-2 py-1">
-              <Youtube className="w-3.5 h-3.5 text-red-400 shrink-0" />
-              <input
-                value={ytUrl}
-                onChange={(e) => setYtUrl(e.target.value)}
-                placeholder="Paste YouTube link (local yt-dlp)..."
-                className="w-full bg-transparent text-[11px] text-zinc-100 focus:outline-none"
-              />
+        {/* Paste YouTube URL for Song + Captions (Local Desktop Mode Only) */}
+        {hasLocalServer && (
+          <div className="space-y-1">
+            <div className="flex gap-1.5">
+              <div className="flex-1 flex items-center gap-1.5 rounded-md bg-zinc-950 border border-zinc-800 px-2 py-1">
+                <Youtube className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                <input
+                  value={ytUrl}
+                  onChange={(e) => setYtUrl(e.target.value)}
+                  placeholder="Paste YouTube link (local yt-dlp)..."
+                  className="w-full bg-transparent text-[11px] text-zinc-100 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={ytBusy || !ytUrl.trim()}
+                onClick={async () => {
+                  setYtBusy(true);
+                  setYtMsg(null);
+                  try {
+                    await onImportYouTube(ytUrl.trim());
+                    setYtUrl('');
+                    setYtMsg('Fetched audio & captions!');
+                  } catch (err) {
+                    setYtMsg((err as Error).message);
+                  } finally {
+                    setYtBusy(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-[11px] font-medium text-zinc-100 flex items-center gap-1 shrink-0"
+              >
+                {ytBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Fetch'}
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={ytBusy || !ytUrl.trim()}
-              onClick={async () => {
-                setYtBusy(true);
-                setYtMsg(null);
-                try {
-                  await onImportYouTube(ytUrl.trim());
-                  setYtUrl('');
-                  setYtMsg('Fetched audio & captions!');
-                } catch (err) {
-                  setYtMsg((err as Error).message);
-                } finally {
-                  setYtBusy(false);
-                }
-              }}
-              className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-[11px] font-medium text-zinc-100 flex items-center gap-1 shrink-0"
-            >
-              {ytBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Fetch'}
-            </button>
+            {ytMsg && <div className="text-[10px] text-zinc-400 leading-snug">{ytMsg}</div>}
           </div>
-          {ytMsg && <div className="text-[10px] text-zinc-400 leading-snug">{ytMsg}</div>}
-        </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2.5">
           <label className="rounded-lg border border-dashed border-zinc-700 hover:border-emerald-500 bg-zinc-950/70 p-2 cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center transition min-h-[82px] relative overflow-hidden">

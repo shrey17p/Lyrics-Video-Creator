@@ -24,7 +24,13 @@ export async function isLocalServerAvailable(): Promise<boolean> {
     const timer = window.setTimeout(() => controller.abort(), 900);
     const res = await fetch('/api/health', { signal: controller.signal });
     window.clearTimeout(timer);
-    cachedHasServer = res.ok;
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) {
+      cachedHasServer = false;
+      return false;
+    }
+    const data = await res.json();
+    cachedHasServer = Boolean(data?.ok && data?.mode === 'local-only');
   } catch {
     cachedHasServer = false;
   }
