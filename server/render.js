@@ -101,10 +101,9 @@ export function setupRenderWebSocket(server) {
 
             args.push(
               '-c:v', codec,
-              '-preset', 'medium',
+              '-preset', 'veryfast',
               '-crf', String(crf),
-              '-pix_fmt', 'yuv420p',
-              '-vf', `scale=${width}:${height}:flags=lanczos`
+              '-pix_fmt', 'yuv420p'
             );
 
             if (audioFilename) {

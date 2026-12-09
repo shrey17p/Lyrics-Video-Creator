@@ -248,17 +248,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     wsRef.current = ws;
 
     let renderDone = false;
+    let inFlight = 0;
+    const MAX_IN_FLIGHT = 6;
+    const ackWaiters: (() => void)[] = [];
 
-    const waitForAck = () =>
+    const waitForSlot = () => {
+      if (renderDone || ws.readyState !== WebSocket.OPEN || inFlight < MAX_IN_FLIGHT) {
+        return Promise.resolve();
+      }
+      return new Promise<void>((resolve) => {
+        ackWaiters.push(resolve);
+      });
+    };
+
+    const waitForReady = () =>
       new Promise<void>((resolve, reject) => {
-        if (renderDone || ws.readyState !== WebSocket.OPEN) {
-          resolve();
-          return;
-        }
         const handler = (ev: MessageEvent) => {
           if (typeof ev.data !== 'string') return;
           const msg = JSON.parse(ev.data);
-          if (msg.type === 'ack' || msg.type === 'ready' || msg.type === 'complete') {
+          if (msg.type === 'ready' || msg.type === 'complete') {
             ws.removeEventListener('message', handler);
             resolve();
           } else if (msg.type === 'error') {
@@ -272,17 +280,23 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     ws.onmessage = (ev) => {
       if (typeof ev.data !== 'string') return;
       const msg = JSON.parse(ev.data);
-      if (msg.type === 'progress') {
+      if (msg.type === 'ack') {
+        inFlight = Math.max(0, inFlight - 1);
+        const next = ackWaiters.shift();
+        if (next) next();
+      } else if (msg.type === 'progress') {
         setProgress(msg.percent);
         setFrameInfo(`Encoding frame ${msg.frame} / ${msg.totalFrames}`);
       } else if (msg.type === 'complete') {
         renderDone = true;
+        while (ackWaiters.length) ackWaiters.shift()?.();
         setProgress(100);
         setStatus('complete');
         setOutputUrl(msg.url);
         threeRenderer?.dispose();
       } else if (msg.type === 'error') {
         renderDone = true;
+        while (ackWaiters.length) ackWaiters.shift()?.();
         setStatus('error');
         setErrorMsg(msg.message);
         threeRenderer?.dispose();
@@ -307,7 +321,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
     ws.onopen = async () => {
       try {
-        const readyPromise = waitForAck();
+        const readyPromise = waitForReady();
         ws.send(
           JSON.stringify({
             type: 'start',
@@ -332,6 +346,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             return;
           }
 
+          await waitForSlot();
+          if (renderDone || ws.readyState !== WebSocket.OPEN) break;
+
           const t = clipStart + f / project.fps;
           await seekVideoToTime(bgVideoEl, t);
           const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(t, project.settings.visualizerReactivity);
@@ -343,15 +360,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
 
           const blob = await new Promise<Blob>((res) =>
-            offCanvas.toBlob((b) => res(b!), 'image/jpeg', 0.92)
+            offCanvas.toBlob((b) => res(b!), 'image/jpeg', 0.85)
           );
           const buf = await blob.arrayBuffer();
-          const ackPromise = waitForAck();
+          inFlight += 1;
           ws.send(buf);
-          await ackPromise;
 
-          setProgress(Math.min(98, Math.round(((f + 1) / totalFrames) * 100)));
-          setFrameInfo(`Rendered ${f + 1} / ${totalFrames} frames`);
+          if (f % 4 === 0 || f === totalFrames - 1) {
+            setProgress(Math.min(98, Math.round(((f + 1) / totalFrames) * 100)));
+            setFrameInfo(`Rendered ${f + 1} / ${totalFrames} frames`);
+          }
         }
 
         setFrameInfo('Finalizing MP4 & muxing audio...');
