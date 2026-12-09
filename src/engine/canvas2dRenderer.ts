@@ -1,4 +1,4 @@
-﻿import { AudioAnalysisFrame, LyricLine, ProjectData } from '../types';
+import { AudioAnalysisFrame, LyricLine, ProjectData } from '../types';
 
 export type ImageCache = Map<string, HTMLImageElement>;
 
@@ -987,7 +987,7 @@ function drawYouTubeOverlay(
     ctx.font = `700 ${16 * sc}px Inter, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ðŸ‘ LIKE', bx + likeW / 2, ctaY + ctaH / 2);
+    const lx = bx + 20 * sc; const ly = ctaY + ctaH / 2; ctx.save(); ctx.strokeStyle = "#fff"; ctx.fillStyle = "#fff"; ctx.lineWidth = 2 * sc; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.fillRect(lx, ly - 2 * sc, 4 * sc, 9 * sc); ctx.beginPath(); ctx.moveTo(lx + 5 * sc, ly - 2 * sc); ctx.lineTo(lx + 8 * sc, ly - 8 * sc); ctx.quadraticCurveTo(lx + 10.5 * sc, ly - 8 * sc, lx + 10 * sc, ly - 4 * sc); ctx.lineTo(lx + 14.5 * sc, ly - 4 * sc); ctx.quadraticCurveTo(lx + 16.5 * sc, ly - 4 * sc, lx + 16 * sc, ly - 1 * sc); ctx.lineTo(lx + 15 * sc, ly + 5 * sc); ctx.quadraticCurveTo(lx + 14.5 * sc, ly + 7 * sc, lx + 12.5 * sc, ly + 7 * sc); ctx.lineTo(lx + 5 * sc, ly + 7 * sc); ctx.closePath(); ctx.stroke(); ctx.restore(); ctx.textAlign = "left"; ctx.fillText("LIKE", bx + 44 * sc, ly + 0.5 * sc);
 
     // SUBSCRIBE Pill (YouTube Red)
     const sx = bx + likeW + 10 * sc;
@@ -1001,7 +1001,7 @@ function drawYouTubeOverlay(
 
     ctx.fillStyle = '#ffffff';
     ctx.font = `800 ${15 * sc}px Inter, sans-serif`;
-    ctx.fillText('ðŸ”” SUBSCRIBE', sx + subW / 2, ctaY + ctaH / 2);
+    const bellX = sx + 22 * sc; const bellY = ctaY + ctaH / 2; ctx.save(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(bellX, bellY - 2 * sc, 5.5 * sc, Math.PI, 0, false); ctx.lineTo(bellX + 7.5 * sc, bellY + 4.5 * sc); ctx.lineTo(bellX - 7.5 * sc, bellY + 4.5 * sc); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(bellX, bellY + 6.5 * sc, 2.2 * sc, 0, Math.PI, false); ctx.fill(); ctx.restore(); ctx.textAlign = "left"; ctx.fillText("SUBSCRIBE", sx + 36 * sc, bellY + 0.5 * sc);
     ctx.restore();
   }
 
