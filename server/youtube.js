@@ -73,6 +73,21 @@ function parseSrtToLines(srt) {
   return lines;
 }
 
+function normalizeSingleYouTubeUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl.trim());
+    if (u.hostname.includes('youtu.be')) {
+      const id = u.pathname.replace(/^\//, '').split('/')[0];
+      if (id) return `https://www.youtube.com/watch?v=${id}`;
+    }
+    const v = u.searchParams.get('v');
+    if (v) return `https://www.youtube.com/watch?v=${v}`;
+  } catch {
+    // keep raw
+  }
+  return rawUrl.trim();
+}
+
 export function setupYouTubeAndUrlRoutes(app) {
   // Fetch remote image URL locally to avoid browser canvas CORS issues
   app.post('/api/projects/:id/fetch-image-url', async (req, res) => {
@@ -122,18 +137,21 @@ export function setupYouTubeAndUrlRoutes(app) {
       });
     }
 
+    const cleanUrl = normalizeSingleYouTubeUrl(url);
     const mediaDir = path.join(PROJECTS_ROOT, req.params.id, 'media');
     fs.mkdirSync(mediaDir, { recursive: true });
     const stamp = Date.now();
     const outTemplate = path.join(mediaDir, `yt_${stamp}.%(ext)s`);
 
-    const baseArgs = ['--no-playlist', '--js-runtimes', 'node'];
+    const baseArgs = ['--no-playlist', '--no-check-certificates', '--js-runtimes', 'node'];
     if (ffmpegPath && fs.existsSync(ffmpegPath)) {
       baseArgs.push('--ffmpeg-location', path.dirname(ffmpegPath));
     }
 
     const audioArgs = [
       ...baseArgs,
+      '-f',
+      'bestaudio/best',
       '-x',
       '--audio-format',
       'mp3',
@@ -141,7 +159,7 @@ export function setupYouTubeAndUrlRoutes(app) {
       'after_move:%(title)s',
       '-o',
       outTemplate,
-      url,
+      cleanUrl,
     ];
 
     const subArgs = [
@@ -149,13 +167,13 @@ export function setupYouTubeAndUrlRoutes(app) {
       '--skip-download',
       '--write-subs',
       '--write-auto-subs',
-      '--sub-lang',
-      'en',
+      '--sub-langs',
+      'en.*,en,hi.*',
       '--convert-subs',
       'srt',
       '-o',
       outTemplate,
-      url,
+      cleanUrl,
     ];
 
     try {

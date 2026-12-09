@@ -1778,7 +1778,9 @@ function renderZoomPanKinetic(
   const sc = Math.min(w, h) / 1080;
   const bgImg = getBannerImage(project, imageCache) || getCoverImage(project, imageCache);
 
-  // Stay zoomed in continuously and slide smoothly from X -> Y -> Z positions without zooming out
+  // Phase 1 (0 -> 0.48s): Camera smoothly glides & zooms into the new focal spot first
+  // Phase 2 (0.30s -> end): Word-by-word lyrics reveal cleanly after camera arrives
+  const elapsed = activeLine ? Math.max(0, t - activeLine.startTime) : 0;
   if (bgImg) {
     const idx = Math.max(0, activeIdx);
     const prevIdx = Math.max(0, idx - 1);
@@ -1793,15 +1795,13 @@ function renderZoomPanKinetic(
     ];
     const [px, py] = waypoints[prevIdx % waypoints.length];
     const [nx, ny] = waypoints[idx % waypoints.length];
-    const localT = activeLine
-      ? clamp01((t - activeLine.startTime) / Math.max(0.6, activeLine.endTime - activeLine.startTime))
-      : 1;
-    const glide = easeInOutQuart(Math.min(1, localT * 1.4));
-    const curX = px + (nx - px) * glide;
-    const curY = py + (ny - py) * glide;
+    const moveP = activeLine ? easeInOutQuart(clamp01(elapsed / 0.48)) : 1;
+    const settleZoom = activeLine ? 1.42 + easeOutExpo(clamp01(elapsed / 0.55)) * 0.12 : 1.48;
+    const curX = px + (nx - px) * moveP;
+    const curY = py + (ny - py) * moveP;
 
     ctx.save();
-    drawCoverImage(ctx, bgImg, 0, 0, w, h, 1.48, curX * w, curY * h);
+    drawCoverImage(ctx, bgImg, 0, 0, w, h, settleZoom, curX * w, curY * h);
     ctx.fillStyle = `rgba(0,0,0,${Math.max(0.28, s.backgroundDim * 0.8)})`;
     ctx.fillRect(0, 0, w, h);
 
@@ -1818,10 +1818,11 @@ function renderZoomPanKinetic(
   drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
   if (!activeLine) return;
 
-  // Word-by-word reveal animation using user's textColor
+  // Word-by-word reveal starts right as camera finishes moving (0.28s delay)
   const words = activeLine.text.split(/\s+/).filter(Boolean);
-  const dur = Math.max(0.4, activeLine.endTime - activeLine.startTime);
-  const elapsed = t - activeLine.startTime;
+  const dur = Math.max(0.5, activeLine.endTime - activeLine.startTime);
+  const lyricElapsed = elapsed - 0.28;
+  if (lyricElapsed < 0) return;
   const exitAlpha = clamp01((activeLine.endTime - t) / 0.22);
   const fontPx = Math.max(54, s.fontSize * 1.12) * sc;
 
@@ -1858,8 +1859,8 @@ function renderZoomPanKinetic(
 
     lineWords.forEach((wd) => {
       const up = wd.toUpperCase();
-      const delay = (globalIdx / Math.max(1, words.length)) * Math.min(dur * 0.65, 1.6);
-      const p = easeOutBack(clamp01((elapsed - delay) / 0.28));
+      const delay = (globalIdx / Math.max(1, words.length)) * Math.min(Math.max(0.2, dur - 0.35) * 0.65, 1.4);
+      const p = easeOutBack(clamp01((lyricElapsed - delay) / 0.28));
 
       ctx.save();
       ctx.globalAlpha = clamp01(p * 1.5) * exitAlpha;
