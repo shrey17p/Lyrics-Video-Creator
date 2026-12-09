@@ -59,6 +59,8 @@ export function setupRenderWebSocket(server) {
               fps = 30,
               totalFrames: tf = 0,
               audioFilename,
+              audioStartSec = 0,
+              audioDurationSec = null,
               outputFilename,
               codec = 'libx264',
               crf = 18,
@@ -87,6 +89,12 @@ export function setupRenderWebSocket(server) {
             if (audioFilename) {
               const audioPath = path.join(PROJECTS_ROOT, projectId, 'media', audioFilename);
               if (fs.existsSync(audioPath)) {
+                if (audioStartSec > 0) {
+                  args.push('-ss', String(audioStartSec));
+                }
+                if (audioDurationSec && audioDurationSec > 0) {
+                  args.push('-t', String(audioDurationSec));
+                }
                 args.push('-i', audioPath);
               }
             }

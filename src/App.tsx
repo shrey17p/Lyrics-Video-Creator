@@ -280,6 +280,16 @@ export function App() {
     }
   };
 
+  const handleUseChannelLogoUrl = async (url: string) => {
+    if (!project) return;
+    const asset = await saveImageFromUrl(project.id, url);
+    updateProject((prev) => ({
+      ...prev,
+      images: [...prev.images, asset],
+      channelLogoImageId: asset.id,
+    }));
+  };
+
   const handleUseCoverUrl = async (url: string) => {
     if (!project) return;
     const asset = await saveImageFromUrl(project.id, url);
@@ -480,6 +490,8 @@ export function App() {
           onRemoveBannerImage={() => updateProject((p) => ({ ...p, activeBackgroundImageId: null }))}
           onImportYouTube={handleImportYouTube}
           onUploadChannelLogo={handleUploadChannelLogo}
+          onUseChannelLogoUrl={handleUseChannelLogoUrl}
+          onRemoveChannelLogo={() => updateProject((p) => ({ ...p, channelLogoImageId: null }))}
           onSetLyrics={(lyrics) => updateProject((p) => ({ ...p, lyrics }))}
           onUpdateLyric={(id, patch) =>
             updateProject((p) => ({
@@ -515,6 +527,7 @@ export function App() {
       {showExport && (
         <ExportModal
           project={project}
+          currentTime={currentTime}
           imageCache={imageCacheRef.current}
           onClose={() => setShowExport(false)}
           onUpdateProjectMeta={(patch) => updateProject((p) => ({ ...p, ...patch }))}

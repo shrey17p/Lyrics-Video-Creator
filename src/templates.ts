@@ -168,6 +168,15 @@ export const VIDEO_TEMPLATES: VideoTemplate[] = [
     description: 'Twinkling starfield backdrop with centered stacked two-tone lyrics & smooth pop-in.',
   },
   {
+    id: 'center-disc-ring',
+    name: 'Center Disc + Ring Viz + Particles',
+    category: 'Simple Visualizers',
+    engine: '2d',
+    badge: 'RING + VIZ',
+    accentColor: '#a855f7',
+    description: 'Centered circular cover or rotating disc with 360° ring visualizer around it and floating particles.',
+  },
+  {
     id: 'floating-word-lyrics',
     name: 'Word-by-Word Floating Motion',
     category: '2D Animated Lyrics',
@@ -175,24 +184,6 @@ export const VIDEO_TEMPLATES: VideoTemplate[] = [
     badge: 'FLOAT',
     accentColor: '#f8fafc',
     description: 'Clean typography revealing word-by-word with gentle continuous floating motion.',
-  },
-  {
-    id: 'kinetic-90',
-    name: 'Kinetic 90° Camera Snap',
-    category: '2D Animated Lyrics',
-    engine: '2d',
-    badge: 'KINETIC',
-    accentColor: '#f4f4f5',
-    description: 'Smooth 90° orthogonal camera rotations, beat-reactive zoom & depth fade per word.',
-  },
-  {
-    id: 'kinetic-elastic',
-    name: 'Kinetic Elastic Cascade',
-    category: '2D Animated Lyrics',
-    engine: '2d',
-    badge: 'KINETIC',
-    accentColor: '#a855f7',
-    description: 'Words spring upward from masked baselines with elastic overshoot & glowing accent underline.',
   },
 ];
 

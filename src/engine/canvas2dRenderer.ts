@@ -1768,17 +1768,38 @@ function renderZoomPanKinetic(
   const sc = Math.min(w, h) / 1080;
   const bgImg = getBannerImage(project, imageCache) || getCoverImage(project, imageCache);
 
-  // Zoom into a different random focal part of the image per lyric line
+  // Stay zoomed in continuously and slide smoothly from X -> Y -> Z positions without zooming out
   if (bgImg) {
     const idx = Math.max(0, activeIdx);
-    const localT = activeLine ? clamp01((t - activeLine.startTime) / Math.max(0.5, activeLine.endTime - activeLine.startTime)) : 0;
-    const ease = easeInOutQuart(Math.min(1, localT * 2.2));
-    const seedX = Math.sin(idx * 12.9898) * 0.26;
-    const seedY = Math.cos(idx * 78.233) * 0.22;
-    const zoom = 1.35 + (idx % 3) * 0.22 + ease * 0.14;
+    const prevIdx = Math.max(0, idx - 1);
+    const waypoints = [
+      [-0.18, -0.14],
+      [0.18, -0.1],
+      [0.14, 0.16],
+      [-0.16, 0.14],
+      [0.0, -0.16],
+      [-0.2, 0.02],
+      [0.2, 0.04],
+    ];
+    const [px, py] = waypoints[prevIdx % waypoints.length];
+    const [nx, ny] = waypoints[idx % waypoints.length];
+    const localT = activeLine
+      ? clamp01((t - activeLine.startTime) / Math.max(0.6, activeLine.endTime - activeLine.startTime))
+      : 1;
+    const glide = easeInOutQuart(Math.min(1, localT * 1.4));
+    const curX = px + (nx - px) * glide;
+    const curY = py + (ny - py) * glide;
+
     ctx.save();
-    drawCoverImage(ctx, bgImg, 0, 0, w, h, zoom, seedX * w * ease, seedY * h * ease);
-    ctx.fillStyle = `rgba(0,0,0,${Math.max(0.35, s.backgroundDim)})`;
+    drawCoverImage(ctx, bgImg, 0, 0, w, h, 1.48, curX * w, curY * h);
+    ctx.fillStyle = `rgba(0,0,0,${Math.max(0.28, s.backgroundDim * 0.8)})`;
+    ctx.fillRect(0, 0, w, h);
+
+    // Rich radial vignette
+    const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.22, w / 2, h / 2, Math.max(w, h) * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.82)');
+    ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
   }
@@ -1787,28 +1808,167 @@ function renderZoomPanKinetic(
   drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
   if (!activeLine) return;
 
+  // Word-by-word reveal animation using user's textColor
+  const words = activeLine.text.split(/\s+/).filter(Boolean);
+  const dur = Math.max(0.4, activeLine.endTime - activeLine.startTime);
   const elapsed = t - activeLine.startTime;
-  const exitP = clamp01((activeLine.endTime - t) / 0.2);
-  const pop = easeOutExpo(clamp01(elapsed / 0.3));
-  const textCol = s.textColor === '#ffffff' ? '#22c55e' : s.textColor;
+  const exitAlpha = clamp01((activeLine.endTime - t) / 0.22);
+  const fontPx = Math.max(54, s.fontSize * 1.12) * sc;
 
   ctx.save();
-  ctx.globalAlpha = clamp01(elapsed / 0.18) * exitP;
-  ctx.translate(w / 2, h / 2);
-  ctx.scale(0.92 + 0.08 * pop, 0.92 + 0.08 * pop);
-  const fontPx = Math.max(58, s.fontSize * 1.15) * sc;
   ctx.font = `900 ${fontPx}px ${s.fontFamily}`;
-  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = textCol;
-  ctx.shadowColor = textCol;
-  ctx.shadowBlur = 26 * sc;
 
-  const lines = wrapTextLines(ctx, activeLine.text.toUpperCase(), w * 0.82).slice(0, 3);
-  const lineH = fontPx * 1.12;
-  const startY = -((lines.length - 1) * lineH) / 2;
-  lines.forEach((ln, i) => ctx.fillText(ln, 0, startY + i * lineH));
+  const maxW = w * 0.8;
+  const spaceW = ctx.measureText(' ').width;
+  const lines: string[][] = [];
+  let curLine: string[] = [];
+  let curW = 0;
+  for (const wd of words) {
+    const ww = ctx.measureText(wd.toUpperCase()).width;
+    if (curW + ww > maxW && curLine.length > 0) {
+      lines.push(curLine);
+      curLine = [wd];
+      curW = ww + spaceW;
+    } else {
+      curLine.push(wd);
+      curW += ww + spaceW;
+    }
+  }
+  if (curLine.length > 0) lines.push(curLine);
+
+  const lineH = fontPx * 1.15;
+  const startY = h / 2 - ((lines.length - 1) * lineH) / 2;
+  let globalIdx = 0;
+
+  lines.forEach((lineWords, li) => {
+    const totalW = lineWords.reduce((acc, wd, i) => acc + ctx.measureText(wd.toUpperCase()).width + (i > 0 ? spaceW : 0), 0);
+    let cx = w / 2 - totalW / 2;
+    const ly = startY + li * lineH;
+
+    lineWords.forEach((wd) => {
+      const up = wd.toUpperCase();
+      const delay = (globalIdx / Math.max(1, words.length)) * Math.min(dur * 0.65, 1.6);
+      const p = easeOutBack(clamp01((elapsed - delay) / 0.28));
+
+      ctx.save();
+      ctx.globalAlpha = clamp01(p * 1.5) * exitAlpha;
+      ctx.fillStyle = s.textColor || '#22c55e';
+      ctx.shadowColor = s.textColor || '#22c55e';
+      ctx.shadowBlur = 22 * sc;
+      ctx.textAlign = 'left';
+      ctx.fillText(up, cx, ly + (1 - p) * 20 * sc);
+      ctx.restore();
+
+      cx += ctx.measureText(up).width + spaceW;
+      globalIdx += 1;
+    });
+  });
+
   ctx.restore();
+}
+
+function renderCenterDiscRing(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  project: ProjectData,
+  audio: AudioAnalysisFrame,
+  imageCache: ImageCache,
+  activeLine: LyricLine | null
+) {
+  const s = project.settings;
+  const sc = Math.min(w, h) / 1080;
+  const coverImg = getCoverImage(project, imageCache);
+  const cx = w / 2;
+  const cy = h * 0.42;
+  const discR = Math.min(w, h) * 0.17 * (1 + audio.bass * 0.045);
+
+  // Ambient screen-wide drifting particles
+  ctx.save();
+  ctx.fillStyle = s.visualizerColor || '#ffffff';
+  for (let i = 0; i < 65; i++) {
+    const px = ((Math.sin(i * 73.1 + t * 0.16) * 0.5 + 0.5) * w + t * 18 * (i % 2 === 0 ? 1 : -1)) % w;
+    const py = ((Math.cos(i * 41.9 - t * 0.22) * 0.5 + 0.5) * h) % h;
+    const r = (1.8 + (i % 3) + audio.bass * 3.5) * sc;
+    ctx.globalAlpha = 0.2 + audio.mid * 0.5;
+    ctx.beginPath();
+    ctx.arc(px < 0 ? px + w : px, py < 0 ? py + h : py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 360° Circular Spectrum Ring around the Center Disc
+  if (s.visualizerEnabled) {
+    const ringR = discR + 18 * sc;
+    const count = 72;
+    ctx.save();
+    ctx.strokeStyle = s.visualizerColor || '#a855f7';
+    ctx.lineWidth = 5 * sc;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = s.visualizerColor || '#a855f7';
+    ctx.shadowBlur = 16 * sc;
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 - Math.PI / 2;
+      const binVal = (audio.bins[Math.floor((i / count) * 76)] || 0) / 255;
+      const idle = 0.1 + 0.05 * Math.sin(t * 3 + i * 0.4);
+      const len = 8 * sc + Math.max(idle, binVal) * 85 * sc;
+      ctx.globalAlpha = 0.45 + binVal * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * ringR, cy + Math.sin(ang) * ringR);
+      ctx.lineTo(cx + Math.cos(ang) * (ringR + len), cy + Math.sin(ang) * (ringR + len));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Center Circular Cover or Rotating Disc
+  const cStyle = s.coverStyle || 'turntable-disc';
+  if (cStyle === 'cover-only') {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 28 * sc;
+    ctx.beginPath();
+    ctx.arc(cx, cy, discR, 0, Math.PI * 2);
+    ctx.fillStyle = '#18181b';
+    ctx.fill();
+    ctx.clip();
+    if (coverImg) drawCoverImage(ctx, coverImg, cx - discR, cy - discR, discR * 2, discR * 2);
+    ctx.restore();
+  } else {
+    const discVariant = cStyle === 'cd-jewel' ? 'cd' : cStyle === 'floating-vinyl-glow' ? 'neon-vinyl' : 'vinyl';
+    drawSpinningVinylDisc(ctx, cx, cy, discR, t, coverImg, sc, discVariant, s.visualizerColor, audio.bass);
+  }
+
+  // Song Title & Artist below ring
+  const titleY = cy + discR + 108 * sc;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 ${30 * sc}px ${s.fontFamily}`;
+  ctx.fillText(s.songTitle, cx, titleY);
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.font = `500 ${20 * sc}px ${s.fontFamily}`;
+  ctx.fillText(s.artistName, cx, titleY + 32 * sc);
+  ctx.restore();
+
+  // Smooth Centered Lyrics at Bottom
+  if (activeLine) {
+    const elapsed = t - activeLine.startTime;
+    const exitP = clamp01((activeLine.endTime - t) / 0.25);
+    const alpha = Math.min(clamp01(elapsed / 0.25), exitP);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = s.textColor || '#ffffff';
+    ctx.font = `700 ${Math.max(40, s.fontSize * 0.85) * sc}px ${s.fontFamily}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur = 18 * sc;
+    ctx.fillText(activeLine.text, cx, h * 0.88, w * 0.85);
+    ctx.restore();
+  }
 }
 
 function renderStarryBlockLyrics(
@@ -2024,6 +2184,12 @@ export function render2DFrame(
 
   if (tid === 'starry-block-lyrics') {
     renderStarryBlockLyrics(ctx, w, h, t, project, audio, imageCache, activeLine);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
+    return;
+  }
+
+  if (tid === 'center-disc-ring') {
+    renderCenterDiscRing(ctx, w, h, t, project, audio, imageCache, activeLine);
     drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }

@@ -11,6 +11,7 @@ import { getStoredMediaBlob, isLocalServerAvailable } from '../utils/storageClie
 
 interface ExportModalProps {
   project: ProjectData;
+  currentTime?: number;
   imageCache: ImageCache;
   onClose: () => void;
   onUpdateProjectMeta: (patch: Partial<ProjectData>) => void;
@@ -18,15 +19,24 @@ interface ExportModalProps {
 
 export const ExportModal: React.FC<ExportModalProps> = ({
   project,
+  currentTime = 0,
   imageCache,
   onClose,
   onUpdateProjectMeta,
 }) => {
+  const fullDuration = Math.max(
+    project.audioDuration || 0,
+    project.lyrics.reduce((mx, l) => Math.max(mx, l.endTime), 0),
+    8
+  );
+
   const [status, setStatus] = useState<'idle' | 'rendering' | 'complete' | 'error'>('idle');
   const [progress, setProgress] = useState(0);
   const [frameInfo, setFrameInfo] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [outputUrl, setOutputUrl] = useState('');
+  const [startSec, setStartSec] = useState(0);
+  const [endSec, setEndSec] = useState(Number(fullDuration.toFixed(1)));
   const [outputFilename, setOutputFilename] = useState(
     `${project.name.replace(/[^a-zA-Z0-9_-]/g, '_') || 'lyric_video'}.mp4`
   );
@@ -34,11 +44,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const cancelFlagRef = useRef(false);
 
   const dims = getResolutionDimensions(project.aspectRatio, project.resolution);
-  const duration = Math.max(
-    project.audioDuration || 0,
-    project.lyrics.reduce((mx, l) => Math.max(mx, l.endTime), 0),
-    8
-  );
+  const clipStart = Math.max(0, Math.min(fullDuration - 0.5, startSec));
+  const clipEnd = Math.max(clipStart + 0.5, Math.min(fullDuration, endSec));
+  const duration = clipEnd - clipStart;
   const totalFrames = Math.max(1, Math.ceil(duration * project.fps));
 
   const renderInBrowserWasm = async () => {
@@ -66,7 +74,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           setStatus('idle');
           return;
         }
-        const t = f / project.fps;
+        const t = clipStart + f / project.fps;
         const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(t, project.settings.visualizerReactivity);
         if (is3D && threeRenderer) {
           threeRenderer.render(dims.width, dims.height, t, project, audioFrame);
@@ -96,7 +104,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           const isProcessedWav = sharedAudioAnalyzer.hasActiveAudioFx(project.settings);
           const ext = isProcessedWav ? 'wav' : project.audio.name.toLowerCase().endsWith('.wav') ? 'wav' : 'mp3';
           await ffmpeg.writeFile(`audio.${ext}`, await fetchFile(audioBlob));
-          args.push('-i', `audio.${ext}`, '-c:a', 'aac', '-b:a', '256k', '-shortest');
+          if (clipStart > 0) args.push('-ss', String(clipStart));
+          args.push('-t', String(duration), '-i', `audio.${ext}`, '-c:a', 'aac', '-b:a', '256k', '-shortest');
         }
       }
 
@@ -239,6 +248,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             fps: project.fps,
             totalFrames,
             audioFilename: exportAudioFilename,
+            audioStartSec: clipStart,
+            audioDurationSec: duration,
             outputFilename,
           })
         );
@@ -252,7 +263,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             return;
           }
 
-          const t = f / project.fps;
+          const t = clipStart + f / project.fps;
           const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(t, project.settings.visualizerReactivity);
 
           if (is3D && threeRenderer) {
@@ -344,6 +355,67 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <option value={60}>60 FPS</option>
               </select>
             </label>
+          </div>
+
+          {/* Reel / Selected Part Trim Range */}
+          <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-300 font-medium">Export Range (Reel / Trim)</span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  disabled={status === 'rendering'}
+                  onClick={() => {
+                    const s = Number(Math.max(0, currentTime).toFixed(1));
+                    const e = Number(Math.min(fullDuration, s + 30).toFixed(1));
+                    setStartSec(s);
+                    setEndSec(e);
+                  }}
+                  className="px-2 py-0.5 rounded bg-violet-600/25 hover:bg-violet-600/40 text-violet-300 text-[10px] font-medium"
+                >
+                  30s Reel from Playhead
+                </button>
+                <button
+                  type="button"
+                  disabled={status === 'rendering'}
+                  onClick={() => {
+                    setStartSec(0);
+                    setEndSec(Number(fullDuration.toFixed(1)));
+                  }}
+                  className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[10px]"
+                >
+                  Full Song
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center justify-between bg-zinc-900 px-2.5 py-1 rounded border border-zinc-800">
+                <span className="text-zinc-400">Start (s)</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={fullDuration}
+                  disabled={status === 'rendering'}
+                  value={startSec}
+                  onChange={(e) => setStartSec(Math.max(0, Number(e.target.value)))}
+                  className="w-16 bg-transparent text-right text-zinc-100 font-mono focus:outline-none"
+                />
+              </label>
+              <label className="flex items-center justify-between bg-zinc-900 px-2.5 py-1 rounded border border-zinc-800">
+                <span className="text-zinc-400">End (s)</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0.5}
+                  max={fullDuration}
+                  disabled={status === 'rendering'}
+                  value={endSec}
+                  onChange={(e) => setEndSec(Math.min(fullDuration, Number(e.target.value)))}
+                  className="w-16 bg-transparent text-right text-zinc-100 font-mono focus:outline-none"
+                />
+              </label>
+            </div>
           </div>
 
           <label className="block space-y-1">
