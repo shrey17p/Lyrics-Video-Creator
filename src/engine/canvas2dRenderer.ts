@@ -1236,9 +1236,6 @@ function renderAppleScroll(
   }
 
   ctx.restore();
-
-  // Optional YouTube Channel Badge & Subscribe/Like Overlay
-  drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
 }
 
 function renderVinylEditorial(
@@ -1484,6 +1481,164 @@ function renderHandwrittenDoodle(
 
 // â”€â”€ MAIN 2D RENDER ENTRYPOINT â”€â”€
 
+function fmtMMSS(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function renderLofiChillCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  project: ProjectData,
+  audio: AudioAnalysisFrame,
+  imageCache: ImageCache,
+  activeLine: LyricLine | null
+) {
+  const s = project.settings;
+  const sc = Math.min(w, h) / 1080;
+  const padX = 86 * sc;
+  const bottomY = h - 72 * sc;
+
+  const coverSize = 165 * sc;
+  const coverX = padX;
+  const coverY = bottomY - coverSize - 88 * sc;
+  const coverImg = getCoverImage(project, imageCache);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = 24 * sc;
+  ctx.beginPath();
+  ctx.roundRect(coverX, coverY, coverSize, coverSize, 10 * sc);
+  ctx.fillStyle = '#18181b';
+  ctx.fill();
+  ctx.clip();
+  if (coverImg) {
+    drawCoverImage(ctx, coverImg, coverX, coverY, coverSize, coverSize, 1 + audio.bass * 0.03);
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.font = `500 ${20 * sc}px ${s.fontFamily}`;
+  ctx.fillText(s.artistName.toUpperCase(), coverX, coverY + coverSize + 34 * sc);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 ${36 * sc}px ${s.fontFamily}`;
+  ctx.fillText(s.songTitle, coverX, coverY + coverSize + 76 * sc);
+  ctx.restore();
+
+  const waveW = 480 * sc;
+  const waveH = 54 * sc;
+  const waveX = w - padX - waveW;
+  const waveY = bottomY - waveH;
+
+  ctx.save();
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(255,255,255,0.78)';
+  ctx.font = `500 ${22 * sc}px ${s.fontFamily}`;
+  ctx.fillText(`${fmtMMSS(t)} - ${fmtMMSS(project.audioDuration || 180)}`, w - padX, waveY - 14 * sc);
+  ctx.restore();
+
+  if (s.visualizerEnabled) {
+    drawMiniVisualizerVariant(ctx, waveX, waveY, waveW, waveH, t, project, audio, sc);
+  }
+
+  if (activeLine) {
+    const elapsed = t - activeLine.startTime;
+    const remaining = activeLine.endTime - t;
+    const enterP = easeOutExpo(clamp01(elapsed / 0.42));
+    const exitP = clamp01(remaining / 0.28);
+    const alpha = Math.min(clamp01(elapsed / 0.25), exitP);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = s.textColor || '#ffffff';
+    ctx.font = `600 ${Math.max(44, s.fontSize * 0.95) * sc}px ${s.fontFamily}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 22 * sc;
+
+    const lines = wrapTextLines(ctx, activeLine.text, w * 0.78).slice(0, 3);
+    const lineH = Math.max(44, s.fontSize * 0.95) * 1.28 * sc;
+    const startY = h * 0.48 - ((lines.length - 1) * lineH) / 2 + (1 - enterP) * 24 * sc;
+    lines.forEach((ln, i) => ctx.fillText(ln, w / 2, startY + i * lineH));
+    ctx.restore();
+  }
+}
+
+function renderColorfulBrushStack(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  project: ProjectData,
+  audio: AudioAnalysisFrame,
+  activeLine: LyricLine | null
+) {
+  const s = project.settings;
+  const sc = Math.min(w, h) / 1080;
+
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 28; i++) {
+    const px = ((Math.sin(i * 91.3 + t * 0.18) * 0.5 + 0.5) * w) % w;
+    const py = ((Math.cos(i * 47.7 - t * 0.22) * 0.5 + 0.5) * h) % h;
+    ctx.globalAlpha = 0.25 + 0.35 * Math.sin(t * 2 + i);
+    ctx.beginPath();
+    ctx.arc(px, py, (1.5 + (i % 3)) * sc, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  if (!activeLine) return;
+
+  const words = activeLine.text.split(/\s+/).filter(Boolean);
+  const chunkCount = words.length <= 3 ? words.length : words.length <= 7 ? 2 : 3;
+  const perChunk = Math.ceil(words.length / chunkCount);
+  const rows: string[] = [];
+  for (let i = 0; i < words.length; i += perChunk) {
+    rows.push(words.slice(i, i + perChunk).join(' '));
+  }
+
+  const palette = ['#fb7185', '#2dd4bf', '#ffffff', s.secondaryColor || '#f472b6'];
+  const dur = Math.max(0.4, activeLine.endTime - activeLine.startTime);
+  const elapsed = t - activeLine.startTime;
+  const exitAlpha = clamp01((activeLine.endTime - t) / 0.25);
+  const fontPx = Math.max(60, s.fontSize * 1.25) * sc;
+  const lineH = fontPx * 1.26;
+  const startY = h / 2 - ((rows.length - 1) * lineH) / 2;
+
+  ctx.save();
+  ctx.font = `700 ${fontPx}px "Segoe Script", "Comic Sans MS", cursive`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  rows.forEach((rowText, idx) => {
+    const delay = idx * Math.min(0.28, (dur * 0.45) / Math.max(1, rows.length));
+    const p = clamp01((elapsed - delay) / 0.36);
+    const bounce = easeOutBack(p);
+    const col = palette[idx % palette.length];
+
+    ctx.save();
+    ctx.globalAlpha = clamp01(p * 1.6) * exitAlpha;
+    ctx.translate(w / 2, startY + idx * lineH + (1 - bounce) * 28 * sc);
+    ctx.scale(0.88 + 0.12 * bounce + audio.bass * 0.03, 0.88 + 0.12 * bounce + audio.bass * 0.03);
+    ctx.fillStyle = col;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 18 * sc;
+    ctx.fillText(rowText, 0, 0);
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+
 export function render2DFrame(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -1517,39 +1672,58 @@ export function render2DFrame(
 
   if (tid === 'apple-scroll') {
     renderAppleScroll(ctx, w, h, t, project, audio, imageCache);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
+    return;
+  }
+
+  if (tid === 'lofi-chill-card') {
+    renderLofiChillCard(ctx, w, h, t, project, audio, imageCache, activeLine);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
+    return;
+  }
+
+  if (tid === 'colorful-brush-stack') {
+    renderColorfulBrushStack(ctx, w, h, t, project, audio, activeLine);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-90') {
     renderKinetic90(ctx, w, h, t, project, audio, activeLine);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-slam') {
     renderKineticSlam(ctx, w, h, t, project, audio, activeLine);
     drawVisualizer(ctx, w, h, t, project, audio);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-elastic') {
     renderKineticElastic(ctx, w, h, t, project, audio, activeLine);
     drawVisualizer(ctx, w, h, t, project, audio);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-split') {
     renderKineticSplit(ctx, w, h, t, project, activeLine);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-type-wall') {
     renderKineticTypeWall(ctx, w, h, t, project, activeIdx);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'handwritten-doodle') {
     renderHandwrittenDoodle(ctx, w, h, t, project, activeLine);
     drawVisualizer(ctx, w, h, t, project, audio);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 

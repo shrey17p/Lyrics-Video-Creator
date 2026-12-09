@@ -323,7 +323,7 @@ export function App() {
     if (loaded) {
       setProject({
         ...loaded,
-        templateId: 'apple-scroll',
+        templateId: loaded.templateId || 'apple-scroll',
         settings: {
           ...DEFAULT_SETTINGS,
           ...loaded.settings,
@@ -474,6 +474,7 @@ export function App() {
               lyrics: p.lyrics.map((l) => (l.id === id ? { ...l, ...patch } : l)),
             }))
           }
+          onSelectTemplate={(templateId) => updateProject((p) => ({ ...p, templateId }))}
           onUpdateSettings={(patch: Partial<CustomizationSettings>) =>
             updateProject((p) => ({ ...p, settings: { ...p.settings, ...patch } }))
           }

@@ -13,7 +13,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { CustomizationSettings, LyricLine, ProjectData } from '../types';
-import { AUDIO_FX_PRESETS, FONT_OPTIONS } from '../templates';
+import { AUDIO_FX_PRESETS, FONT_OPTIONS, VIDEO_TEMPLATES } from '../templates';
 import { formatTimecode, parseAutoLyrics, splitPlainLyrics } from '../utils/lyricsParser';
 import { isLocalServerAvailable } from '../utils/storageClient';
 
@@ -28,6 +28,7 @@ interface SimpleCreatorPanelProps {
   onUploadChannelLogo: (file: File) => void;
   onSetLyrics: (lyrics: LyricLine[]) => void;
   onUpdateLyric: (id: string, patch: Partial<LyricLine>) => void;
+  onSelectTemplate: (templateId: string) => void;
   onUpdateSettings: (patch: Partial<CustomizationSettings>) => void;
   onSetTapSyncIndex: (idx: number) => void;
 }
@@ -43,6 +44,7 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
   onUploadChannelLogo,
   onSetLyrics,
   onUpdateLyric,
+  onSelectTemplate,
   onUpdateSettings,
   onSetTapSyncIndex,
 }) => {
@@ -332,6 +334,22 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
         <div className="flex items-center gap-2 font-semibold text-zinc-100">
           <Sliders className="w-3.5 h-3.5 text-violet-400" />
           <span>Disc Style, Lyrics & Visualizer</span>
+        </div>
+
+        {/* Lyric Style */}
+        <div className="space-y-1">
+          <span className="text-[11px] text-zinc-400">Lyric Animation Style</span>
+          <select
+            value={project.templateId || 'apple-scroll'}
+            onChange={(e) => onSelectTemplate(e.target.value)}
+            className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+          >
+            {VIDEO_TEMPLATES.map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>
+                {tpl.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Cover / Rotating Disc Style */}
