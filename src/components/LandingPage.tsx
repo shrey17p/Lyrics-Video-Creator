@@ -59,17 +59,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenDashboard, onCre
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
-                onClick={onCreateNew}
+                onClick={onOpenDashboard}
                 className="px-5 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-black text-xs font-semibold inline-flex items-center gap-2 transition"
               >
                 Start Creating
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
               <button
-                onClick={onOpenDashboard}
+                onClick={onCreateNew}
                 className="px-5 py-2.5 rounded-lg border border-white/[0.12] hover:border-white/25 hover:bg-white/[0.04] text-zinc-200 text-xs font-medium inline-flex items-center gap-2 transition"
               >
-                Open Saved Projects
+                Quick New Project
               </button>
             </div>
 

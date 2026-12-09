@@ -434,6 +434,33 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
             className="rounded-md bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-violet-500"
           />
         </div>
+
+        {/* Background Overlay Color + Opacity */}
+        <div className="grid grid-cols-2 gap-2 items-center pt-1">
+          <label className="flex items-center justify-between bg-zinc-950 px-2.5 py-1.5 rounded border border-zinc-800">
+            <span className="text-[11px] text-zinc-400">BG Overlay</span>
+            <input
+              type="color"
+              value={project.settings.backgroundOverlayColor || '#000000'}
+              onChange={(e) => onUpdateSettings({ backgroundOverlayColor: e.target.value })}
+              className="w-5 h-5 bg-transparent cursor-pointer"
+            />
+          </label>
+          <label className="space-y-0.5">
+            <span className="text-[10px] text-zinc-400">
+              Overlay Opacity ({Math.round((project.settings.backgroundDim ?? 0.45) * 100)}%)
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={0.9}
+              step={0.05}
+              value={project.settings.backgroundDim ?? 0.45}
+              onChange={(e) => onUpdateSettings({ backgroundDim: Number(e.target.value) })}
+              className="w-full"
+            />
+          </label>
+        </div>
       </section>
 
       {/* 2. LYRICS (LRC / SRT / ASS OR PLAIN TEXT) */}

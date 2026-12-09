@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: CustomizationSettings = {
   backgroundGradientEnd: '#141118',
   backgroundBlur: 24,
   backgroundDim: 0.45,
+  backgroundOverlayColor: '#000000',
   songTitle: 'MIDNIGHT HORIZON',
   artistName: 'SONICLYRIC',
   albumLabel: 'VOL 001',

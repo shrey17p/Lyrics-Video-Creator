@@ -180,8 +180,11 @@ function drawBackground(
 
     const dim = tid.startsWith('kinetic-') ? Math.max(0.55, s.backgroundDim) : s.backgroundDim;
     if (dim > 0) {
-      ctx.fillStyle = `rgba(0, 0, 0, ${clamp01(dim)})`;
+      ctx.save();
+      ctx.globalAlpha = clamp01(dim);
+      ctx.fillStyle = s.backgroundOverlayColor || '#000000';
       ctx.fillRect(0, 0, w, h);
+      ctx.restore();
     }
   }
 
@@ -1789,39 +1792,62 @@ function renderZoomPanKinetic(
   project: ProjectData,
   audio: AudioAnalysisFrame,
   imageCache: ImageCache,
-  activeIdx: number,
-  activeLine: LyricLine | null
+  activeLine: LyricLine | null,
+  bgVideo?: HTMLVideoElement | null
 ) {
   const s = project.settings;
   const sc = Math.min(w, h) / 1080;
   const bgImg = getBannerImage(project, imageCache) || getCoverImage(project, imageCache);
+  const bgMedia: HTMLImageElement | HTMLVideoElement | undefined =
+    bgVideo && bgVideo.readyState >= 2 ? bgVideo : bgImg;
 
-  // Phase 1 (0 -> 0.48s): Camera smoothly glides & zooms into the new focal spot first
-  // Phase 2 (0.30s -> end): Word-by-word lyrics reveal cleanly after camera arrives
-  const elapsed = activeLine ? Math.max(0, t - activeLine.startTime) : 0;
-  if (bgImg) {
-    const idx = Math.max(0, activeIdx);
-    const prevIdx = Math.max(0, idx - 1);
+  // Find last started lyric so camera NEVER snaps back to 0 during gaps
+  let focusIdx = 0;
+  for (let i = 0; i < project.lyrics.length; i++) {
+    if (t >= project.lyrics[i].startTime) {
+      focusIdx = i;
+    } else {
+      break;
+    }
+  }
+  const focusLine = project.lyrics[focusIdx] || null;
+  const focusElapsed = focusLine ? Math.max(0, t - focusLine.startTime) : 0;
+
+  if (bgMedia) {
+    const prevIdx = Math.max(0, focusIdx - 1);
     const waypoints = [
-      [-0.18, -0.14],
-      [0.18, -0.1],
-      [0.14, 0.16],
-      [-0.16, 0.14],
-      [0.0, -0.16],
-      [-0.2, 0.02],
-      [0.2, 0.04],
+      [-0.14, -0.1],
+      [0.14, -0.08],
+      [0.12, 0.12],
+      [-0.13, 0.1],
+      [0.0, -0.12],
+      [-0.15, 0.02],
+      [0.15, 0.03],
     ];
     const [px, py] = waypoints[prevIdx % waypoints.length];
-    const [nx, ny] = waypoints[idx % waypoints.length];
-    const moveP = activeLine ? easeInOutQuart(clamp01(elapsed / 0.48)) : 1;
-    const settleZoom = activeLine ? 1.42 + easeOutExpo(clamp01(elapsed / 0.55)) * 0.12 : 1.48;
-    const curX = px + (nx - px) * moveP;
-    const curY = py + (ny - py) * moveP;
+    const [nx, ny] = waypoints[focusIdx % waypoints.length];
+    // Silky-smooth 1.3s camera glide + subtle continuous breathing drift
+    const moveP = focusLine ? easeInOutQuart(clamp01(focusElapsed / 1.3)) : 1;
+    const driftX = Math.sin(t * 0.28) * 0.025;
+    const driftY = Math.cos(t * 0.23) * 0.02;
+    const curX = px + (nx - px) * moveP + driftX;
+    const curY = py + (ny - py) * moveP + driftY;
+    const smoothZoom = 1.44 + Math.sin(t * 0.2) * 0.06;
 
     ctx.save();
-    drawCoverImage(ctx, bgImg, 0, 0, w, h, settleZoom, curX * w, curY * h);
-    ctx.fillStyle = `rgba(0,0,0,${Math.max(0.28, s.backgroundDim * 0.8)})`;
-    ctx.fillRect(0, 0, w, h);
+    if (s.backgroundBlur > 0) {
+      ctx.filter = `blur(${s.backgroundBlur * sc}px)`;
+    }
+    drawCoverMedia(ctx, bgMedia, 0, 0, w, h, smoothZoom, curX * w, curY * h);
+    ctx.restore();
+
+    if (s.backgroundDim > 0) {
+      ctx.save();
+      ctx.globalAlpha = clamp01(s.backgroundDim);
+      ctx.fillStyle = s.backgroundOverlayColor || '#000000';
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
 
     // Rich radial vignette
     const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.22, w / 2, h / 2, Math.max(w, h) * 0.72);
@@ -1829,19 +1855,18 @@ function renderZoomPanKinetic(
     vig.addColorStop(1, 'rgba(0,0,0,0.82)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
-    ctx.restore();
   }
 
   drawBottomLeftCoverCard(ctx, w, h, t, project, audio, imageCache, sc);
   drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
   if (!activeLine) return;
 
-  // Word-by-word reveal starts right as camera finishes moving (0.28s delay)
+  const elapsed = Math.max(0, t - activeLine.startTime);
   const words = activeLine.text.split(/\s+/).filter(Boolean);
   const dur = Math.max(0.5, activeLine.endTime - activeLine.startTime);
-  const lyricElapsed = elapsed - 0.28;
+  const lyricElapsed = elapsed - 0.18;
   if (lyricElapsed < 0) return;
-  const exitAlpha = clamp01((activeLine.endTime - t) / 0.22);
+  const exitAlpha = clamp01((activeLine.endTime - t) / 0.24);
   const fontPx = Math.max(54, s.fontSize * 1.12) * sc;
 
   ctx.save();
@@ -2207,7 +2232,7 @@ export function render2DFrame(
   }
 
   if (tid === 'zoom-pan-kinetic') {
-    renderZoomPanKinetic(ctx, w, h, t, project, audio, imageCache, activeIdx, activeLine);
+    renderZoomPanKinetic(ctx, w, h, t, project, audio, imageCache, activeLine, bgVideo);
     drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }

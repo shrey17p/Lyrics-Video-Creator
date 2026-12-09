@@ -56,6 +56,7 @@ export const ReelModal: React.FC<ReelModalProps> = ({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const bgVideoRef = useRef<HTMLVideoElement | null>(null);
   const trimmerRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const cancelFlagRef = useRef(false);
@@ -112,14 +113,32 @@ export const ReelModal: React.FC<ReelModalProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [isPlaying, clipStart, clipEnd, project.audio]);
 
+  useEffect(() => {
+    const vid = bgVideoRef.current;
+    if (!vid || !project.backgroundVideo?.url) return;
+    vid.play().catch(() => {});
+  }, [project.backgroundVideo?.url]);
+
   // Draw preview canvas whenever previewTime or settings change
   useEffect(() => {
-    if (!canvasRef.current) return;
-    const ctx = canvasRef.current.getContext('2d');
-    if (!ctx) return;
-    const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(previewTime, project.settings.visualizerReactivity);
-    render2DFrame(ctx, prevW, prevH, previewTime, reelProject, audioFrame, imageCache);
-  }, [previewTime, prevW, prevH, project, aspectRatio, resolution, imageCache]);
+    let rafId = 0;
+    const draw = () => {
+      if (canvasRef.current) {
+        const ctx = canvasRef.current.getContext('2d');
+        if (ctx) {
+          const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(previewTime, project.settings.visualizerReactivity);
+          render2DFrame(ctx, prevW, prevH, previewTime, reelProject, audioFrame, imageCache, bgVideoRef.current);
+        }
+      }
+      if (project.backgroundVideo?.url && !isPlaying) {
+        rafId = requestAnimationFrame(draw);
+      }
+    };
+    draw();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [previewTime, prevW, prevH, project, aspectRatio, resolution, imageCache, isPlaying]);
 
   const togglePlay = async () => {
     if (audioRef.current && project.audio) {
@@ -187,6 +206,33 @@ export const ReelModal: React.FC<ReelModalProps> = ({
     window.addEventListener('mouseup', onUp);
   };
 
+  const loadExportBgVideo = async (): Promise<HTMLVideoElement | null> => {
+    if (!project.backgroundVideo?.url) return null;
+    return new Promise((resolve) => {
+      const vid = document.createElement('video');
+      vid.src = project.backgroundVideo!.url;
+      vid.muted = true;
+      vid.crossOrigin = 'anonymous';
+      vid.preload = 'auto';
+      vid.onloadeddata = () => resolve(vid);
+      vid.onerror = () => resolve(null);
+    });
+  };
+
+  const seekVideoToTime = async (vid: HTMLVideoElement | null, t: number) => {
+    if (!vid || !vid.duration || Number.isNaN(vid.duration)) return;
+    const target = t % vid.duration;
+    if (Math.abs(vid.currentTime - target) < 0.01) return;
+    await new Promise<void>((resolve) => {
+      const onSeeked = () => {
+        vid.removeEventListener('seeked', onSeeked);
+        resolve();
+      };
+      vid.addEventListener('seeked', onSeeked);
+      vid.currentTime = target;
+    });
+  };
+
   const handleExportReel = async () => {
     if (isPlaying && audioRef.current) {
       audioRef.current.pause();
@@ -216,11 +262,13 @@ export const ReelModal: React.FC<ReelModalProps> = ({
           wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
         });
 
+        const bgVideoEl = await loadExportBgVideo();
         for (let f = 0; f < totalFrames; f++) {
           if (cancelFlagRef.current) return;
           const t = clipStart + f / fps;
+          await seekVideoToTime(bgVideoEl, t);
           const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(t, project.settings.visualizerReactivity);
-          render2DFrame(ctx2d, dims.width, dims.height, t, reelProject, audioFrame, imageCache);
+          render2DFrame(ctx2d, dims.width, dims.height, t, reelProject, audioFrame, imageCache, bgVideoEl);
           const blob = await new Promise<Blob>((res) => offCanvas.toBlob((b) => res(b!), 'image/jpeg', 0.85));
           await ffmpeg.writeFile(`f_${String(f).padStart(6, '0')}.jpg`, new Uint8Array(await blob.arrayBuffer()));
           if (f % 3 === 0 || f === totalFrames - 1) {
@@ -342,12 +390,14 @@ export const ReelModal: React.FC<ReelModalProps> = ({
           })
         );
         await ready;
+        const bgVideoEl = await loadExportBgVideo();
         for (let f = 0; f < totalFrames; f++) {
           if (renderDone || ws.readyState !== WebSocket.OPEN || cancelFlagRef.current) break;
           await waitForSlot();
           const t = clipStart + f / fps;
+          await seekVideoToTime(bgVideoEl, t);
           const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(t, project.settings.visualizerReactivity);
-          render2DFrame(ctx2d, dims.width, dims.height, t, reelProject, audioFrame, imageCache);
+          render2DFrame(ctx2d, dims.width, dims.height, t, reelProject, audioFrame, imageCache, bgVideoEl);
           const blob = await new Promise<Blob>((res) => offCanvas.toBlob((b) => res(b!), 'image/jpeg', 0.85));
           inFlight += 1;
           ws.send(await blob.arrayBuffer());
@@ -367,6 +417,18 @@ export const ReelModal: React.FC<ReelModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
       {project.audio && <audio ref={audioRef} src={project.audio.url} crossOrigin="anonymous" className="hidden" />}
+      {project.backgroundVideo?.url && (
+        <video
+          ref={bgVideoRef}
+          src={project.backgroundVideo.url}
+          loop
+          muted
+          autoPlay
+          playsInline
+          crossOrigin="anonymous"
+          className="hidden"
+        />
+      )}
 
       <div className="w-full max-w-3xl rounded-2xl border border-zinc-800 bg-[#0f1118] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}

@@ -64,6 +64,7 @@ export interface CustomizationSettings {
   backgroundGradientEnd: string;
   backgroundBlur: number;
   backgroundDim: number;
+  backgroundOverlayColor?: string;
   songTitle: string;
   artistName: string;
   albumLabel: string;
