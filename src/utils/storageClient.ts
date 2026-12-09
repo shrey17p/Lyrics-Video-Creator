@@ -256,14 +256,29 @@ export async function saveMediaFile(projectId: string, file: File): Promise<Medi
 
 export async function saveImageFromUrl(projectId: string, imageUrl: string): Promise<MediaAsset> {
   if (await isLocalServerAvailable()) {
-    const res = await fetch(`/api/projects/${projectId}/fetch-image-url`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: imageUrl }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Failed to fetch image URL');
-    return data.asset;
+    try {
+      const res = await fetch(`/api/projects/${projectId}/fetch-image-url`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: imageUrl }),
+      });
+      const text = await res.text();
+      if (res.ok && text) {
+        const data = JSON.parse(text);
+        if (data.asset) return data.asset;
+      } else if (text) {
+        try {
+          const errData = JSON.parse(text);
+          if (errData.error) throw new Error(errData.error);
+        } catch {
+          // fall back to direct URL below
+        }
+      }
+    } catch (err) {
+      if ((err as Error).message && !(err as Error).message.includes('JSON')) {
+        console.warn('Local image proxy fallback to direct URL:', err);
+      }
+    }
   }
 
   return {
@@ -292,7 +307,27 @@ export async function importFromYouTube(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: youtubeUrl }),
   });
-  const data = await res.json();
+  const text = await res.text();
+  if (!text) {
+    throw new Error(
+      'Local server needs a restart (Ctrl+C then "npm run dev") to enable YouTube import, and yt-dlp must be installed.'
+    );
+  }
+  let data: {
+    error?: string;
+    title?: string;
+    audio?: MediaAsset;
+    lyrics?: { id: string; text: string; startTime: number; endTime: number }[];
+  };
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`Unexpected server response (${res.status}). Restart "npm run dev" and try again.`);
+  }
   if (!res.ok) throw new Error(data.error || 'YouTube import failed');
-  return data;
+  return {
+    title: data.title || 'YouTube Audio',
+    audio: data.audio!,
+    lyrics: data.lyrics || [],
+  };
 }
