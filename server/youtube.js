@@ -127,34 +127,44 @@ export function setupYouTubeAndUrlRoutes(app) {
     const stamp = Date.now();
     const outTemplate = path.join(mediaDir, `yt_${stamp}.%(ext)s`);
 
-    const args = [
-      '--no-playlist',
+    const baseArgs = ['--no-playlist', '--js-runtimes', 'node'];
+    if (ffmpegPath && fs.existsSync(ffmpegPath)) {
+      baseArgs.push('--ffmpeg-location', path.dirname(ffmpegPath));
+    }
+
+    const audioArgs = [
+      ...baseArgs,
       '-x',
       '--audio-format',
       'mp3',
+      '--print',
+      'after_move:%(title)s',
+      '-o',
+      outTemplate,
+      url,
+    ];
+
+    const subArgs = [
+      ...baseArgs,
+      '--skip-download',
       '--write-subs',
       '--write-auto-subs',
       '--sub-lang',
       'en',
       '--convert-subs',
       'srt',
-      '--print',
-      'after_move:%(title)s',
       '-o',
       outTemplate,
+      url,
     ];
-
-    if (ffmpegPath && fs.existsSync(ffmpegPath)) {
-      args.push('--ffmpeg-location', path.dirname(ffmpegPath));
-    }
-    args.push(url);
 
     try {
       const stdoutLines = [];
       let stderrLog = '';
 
+      // Step 1: Download MP3 audio reliably
       await new Promise((resolve, reject) => {
-        const proc = spawn(ytCmd.bin, [...ytCmd.prefixArgs, ...args]);
+        const proc = spawn(ytCmd.bin, [...ytCmd.prefixArgs, ...audioArgs]);
         proc.stdout.on('data', (d) => stdoutLines.push(d.toString().trim()));
         proc.stderr.on('data', (d) => (stderrLog += d.toString()));
         proc.on('close', (code) => {
@@ -170,7 +180,19 @@ export function setupYouTubeAndUrlRoutes(app) {
         return res.status(500).json({ error: 'Audio download completed, but MP3 file was not found.' });
       }
 
-      const srtFile = files.find((f) => f.startsWith(`yt_${stamp}`) && f.endsWith('.srt'));
+      // Step 2: Best-effort subtitle/caption download (do not fail if YouTube returns 429)
+      try {
+        await new Promise((resolve) => {
+          const proc = spawn(ytCmd.bin, [...ytCmd.prefixArgs, ...subArgs]);
+          proc.on('close', () => resolve());
+          proc.on('error', () => resolve());
+        });
+      } catch {
+        // ignore subtitle rate-limit
+      }
+
+      const filesAfterSubs = fs.readdirSync(mediaDir);
+      const srtFile = filesAfterSubs.find((f) => f.startsWith(`yt_${stamp}`) && f.endsWith('.srt'));
       let lyrics = [];
       if (srtFile) {
         const srtContent = fs.readFileSync(path.join(mediaDir, srtFile), 'utf-8');
