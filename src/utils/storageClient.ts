@@ -341,6 +341,7 @@ export async function importFromYouTube(
 export async function importYouTubeBgClip(
   projectId: string,
   youtubeUrl: string,
+  loopClip: boolean,
   startSec: number,
   durationSec: number,
   boomerang: boolean
@@ -351,7 +352,7 @@ export async function importYouTubeBgClip(
   const res = await fetch(`/api/projects/${projectId}/import-youtube-bg`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url: youtubeUrl, startSec, durationSec, boomerang }),
+    body: JSON.stringify({ url: youtubeUrl, loopClip, startSec, durationSec, boomerang }),
   });
   const text = await res.text();
   if (!text) throw new Error('Restart "npm run dev" to enable YouTube BG video clip import.');

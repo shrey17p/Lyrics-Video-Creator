@@ -237,9 +237,9 @@ export function setupYouTubeAndUrlRoutes(app) {
     }
   });
 
-  // Download a short looping background clip (GIF-style loop / boomerang) from YouTube
+  // Download a full video or short looping background clip from YouTube
   app.post('/api/projects/:id/import-youtube-bg', async (req, res) => {
-    const { url, startSec = 10, durationSec = 5, boomerang = true } = req.body || {};
+    const { url, loopClip = true, startSec = 10, durationSec = 5, boomerang = true } = req.body || {};
     if (!url || !/(youtube\.com|youtu\.be)/i.test(url)) {
       return res.status(400).json({ error: 'Please paste a valid YouTube link.' });
     }
@@ -256,11 +256,11 @@ export function setupYouTubeAndUrlRoutes(app) {
     fs.mkdirSync(mediaDir, { recursive: true });
     const stamp = Date.now();
     const rawPath = path.join(mediaDir, `yt_bg_raw_${stamp}.mp4`);
-    const outFilename = `bg_loop_${stamp}.mp4`;
+    const outFilename = `bg_${loopClip ? 'loop' : 'full'}_${stamp}.mp4`;
     const outPath = path.join(mediaDir, outFilename);
 
     const safeStart = Math.max(0, Number(startSec) || 0);
-    const safeDur = Math.max(2, Math.min(12, Number(durationSec) || 5));
+    const safeDur = Math.max(2, Math.min(15, Number(durationSec) || 5));
 
     const dlArgs = [
       '--no-playlist',
@@ -269,13 +269,12 @@ export function setupYouTubeAndUrlRoutes(app) {
       'node',
       '-f',
       'bestvideo[height<=720][ext=mp4]/best[height<=720][ext=mp4]/best[height<=720]',
-      '--download-sections',
-      `*${safeStart}-${safeStart + safeDur}`,
-      '--force-keyframes-at-cuts',
-      '-o',
-      rawPath,
-      cleanUrl,
     ];
+    if (loopClip) {
+      dlArgs.push('--download-sections', `*${safeStart}-${safeStart + safeDur}`, '--force-keyframes-at-cuts');
+    }
+    dlArgs.push('-o', rawPath, cleanUrl);
+
     if (ffmpegPath && fs.existsSync(ffmpegPath)) {
       dlArgs.push('--ffmpeg-location', path.dirname(ffmpegPath));
     }
@@ -294,7 +293,7 @@ export function setupYouTubeAndUrlRoutes(app) {
 
       const ffBin = ffmpegPath && fs.existsSync(ffmpegPath) ? ffmpegPath : 'ffmpeg';
       const ffArgs = ['-y', '-i', rawPath, '-an'];
-      if (boomerang) {
+      if (loopClip && boomerang) {
         ffArgs.push(
           '-filter_complex',
           '[0:v]scale=1280:-2,fps=24,split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1:a=0[v]',
@@ -304,8 +303,11 @@ export function setupYouTubeAndUrlRoutes(app) {
       } else {
         ffArgs.push('-vf', 'scale=1280:-2,fps=24');
       }
-      // -g 1 creates all-intra keyframes for instant deterministic seeking in preview & MP4 export
-      ffArgs.push('-c:v', 'libx264', '-preset', 'veryfast', '-g', '1', '-pix_fmt', 'yuv420p', outPath);
+      ffArgs.push('-c:v', 'libx264', '-preset', 'veryfast');
+      if (loopClip) {
+        ffArgs.push('-g', '1');
+      }
+      ffArgs.push('-pix_fmt', 'yuv420p', outPath);
 
       await new Promise((resolve, reject) => {
         const proc = spawn(ffBin, ffArgs);
@@ -328,7 +330,7 @@ export function setupYouTubeAndUrlRoutes(app) {
       res.json({
         video: {
           id: uuidv4().slice(0, 8),
-          name: `Loop Clip (${safeDur}s${boomerang ? ' Boomerang' : ''})`,
+          name: loopClip ? `Loop Clip (${safeDur}s${boomerang ? ' Boomerang' : ''})` : 'Full YouTube BG Video',
           filename: outFilename,
           size: stat.size,
           mimetype: 'video/mp4',

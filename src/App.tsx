@@ -329,9 +329,15 @@ export function App() {
     }));
   };
 
-  const handleImportYouTubeBg = async (url: string, startSec: number, durationSec: number, boomerang: boolean) => {
+  const handleImportYouTubeBg = async (
+    url: string,
+    loopClip: boolean,
+    startSec: number,
+    durationSec: number,
+    boomerang: boolean
+  ) => {
     if (!project) return;
-    const videoAsset = await importYouTubeBgClip(project.id, url, startSec, durationSec, boomerang);
+    const videoAsset = await importYouTubeBgClip(project.id, url, loopClip, startSec, durationSec, boomerang);
     updateProject((prev) => ({ ...prev, backgroundVideo: videoAsset }));
   };
 

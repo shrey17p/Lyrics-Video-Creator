@@ -42,6 +42,45 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   );
   const wsRef = useRef<WebSocket | null>(null);
   const cancelFlagRef = useRef(false);
+  const trimmerRef = useRef<HTMLDivElement | null>(null);
+  const [draggingHandle, setDraggingHandle] = useState<'left' | 'right' | 'move' | null>(null);
+
+  const fmtMMSS = (sec: number) => {
+    const s = Math.max(0, Math.floor(sec));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  const startTrimDrag = (e: React.MouseEvent, mode: 'left' | 'right' | 'move') => {
+    if (status === 'rendering' || !trimmerRef.current) return;
+    e.stopPropagation();
+    e.preventDefault();
+    setDraggingHandle(mode);
+    const rect = trimmerRef.current.getBoundingClientRect();
+    const startX = e.clientX;
+    const origStart = clipStart;
+    const origEnd = clipEnd;
+
+    const onMove = (ev: MouseEvent) => {
+      const dxSec = ((ev.clientX - startX) / Math.max(1, rect.width)) * fullDuration;
+      if (mode === 'left') {
+        setStartSec(Number(Math.max(0, Math.min(origEnd - 1, origStart + dxSec)).toFixed(1)));
+      } else if (mode === 'right') {
+        setEndSec(Number(Math.min(fullDuration, Math.max(origStart + 1, origEnd + dxSec)).toFixed(1)));
+      } else {
+        const span = origEnd - origStart;
+        const ns = Math.max(0, Math.min(fullDuration - span, origStart + dxSec));
+        setStartSec(Number(ns.toFixed(1)));
+        setEndSec(Number((ns + span).toFixed(1)));
+      }
+    };
+    const onUp = () => {
+      setDraggingHandle(null);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const dims = getResolutionDimensions(project.aspectRatio, project.resolution);
   const clipStart = Math.max(0, Math.min(fullDuration - 0.5, startSec));
@@ -388,10 +427,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </label>
           </div>
 
-          {/* Reel / Selected Part Trim Range */}
-          <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 space-y-2">
+          {/* Reel / Selected Part Trim Range (Visual Blue-Handle Trimmer) */}
+          <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-zinc-300 font-medium">Export Range (Reel / Trim)</span>
+              <span className="text-zinc-300 font-medium">Select Part (Reel / Trim)</span>
               <div className="flex gap-1.5">
                 <button
                   type="button"
@@ -402,7 +441,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     setStartSec(s);
                     setEndSec(e);
                   }}
-                  className="px-2 py-0.5 rounded bg-violet-600/25 hover:bg-violet-600/40 text-violet-300 text-[10px] font-medium"
+                  className="px-2 py-0.5 rounded bg-blue-600/25 hover:bg-blue-600/40 text-blue-300 text-[10px] font-medium"
                 >
                   30s Reel from Playhead
                 </button>
@@ -419,6 +458,64 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Visual Blue-Bordered Trimmer Strip */}
+            <div className="pt-6 pb-1 select-none">
+              <div
+                ref={trimmerRef}
+                className="relative h-11 rounded-md bg-zinc-900 border border-zinc-800 overflow-visible flex items-center px-1"
+              >
+                {/* Decorative waveform/timeline bars across full song */}
+                <div className="w-full h-7 flex items-center gap-[2px] opacity-35 pointer-events-none">
+                  {Array.from({ length: 48 }).map((_, idx) => {
+                    const hPct = 28 + Math.round(Math.abs(Math.sin(idx * 1.37)) * 68);
+                    return <div key={idx} className="flex-1 bg-zinc-400 rounded-full" style={{ height: `${hPct}%` }} />;
+                  })}
+                </div>
+
+                {/* Selected Blue Window */}
+                <div
+                  onMouseDown={(e) => startTrimDrag(e, 'move')}
+                  style={{
+                    left: `${(clipStart / fullDuration) * 100}%`,
+                    width: `${Math.max(4, ((clipEnd - clipStart) / fullDuration) * 100)}%`,
+                  }}
+                  className="absolute top-0 bottom-0 bg-blue-500/20 border-y-[3px] border-blue-500 cursor-grab active:cursor-grabbing flex items-center justify-between"
+                >
+                  {/* Floating Timecode Tooltip */}
+                  <div
+                    className="absolute -top-7 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-[10px] font-mono text-white shadow-lg whitespace-nowrap pointer-events-none"
+                    style={{
+                      left: draggingHandle === 'right' ? 'auto' : '0',
+                      right: draggingHandle === 'right' ? '0' : 'auto',
+                    }}
+                  >
+                    {draggingHandle === 'right' ? fmtMMSS(clipEnd) : `${fmtMMSS(clipStart)} – ${fmtMMSS(clipEnd)}`}
+                  </div>
+
+                  {/* Left Blue Handle */}
+                  <div
+                    onMouseDown={(e) => startTrimDrag(e, 'left')}
+                    className="w-3.5 h-full bg-blue-500 hover:bg-blue-400 rounded-l cursor-ew-resize flex items-center justify-center gap-[2px] -ml-[2px]"
+                    title="Drag start time"
+                  >
+                    <span className="w-[1.5px] h-4 bg-white/90 rounded-full" />
+                    <span className="w-[1.5px] h-4 bg-white/90 rounded-full" />
+                  </div>
+
+                  {/* Right Blue Handle */}
+                  <div
+                    onMouseDown={(e) => startTrimDrag(e, 'right')}
+                    className="w-3.5 h-full bg-blue-500 hover:bg-blue-400 rounded-r cursor-ew-resize flex items-center justify-center gap-[2px] -mr-[2px]"
+                    title="Drag end time"
+                  >
+                    <span className="w-[1.5px] h-4 bg-white/90 rounded-full" />
+                    <span className="w-[1.5px] h-4 bg-white/90 rounded-full" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-2">
               <label className="flex items-center justify-between bg-zinc-900 px-2.5 py-1 rounded border border-zinc-800">
                 <span className="text-zinc-400">Start (s)</span>
