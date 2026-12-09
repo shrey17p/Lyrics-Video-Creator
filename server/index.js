@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { setupProjectRoutes, PROJECTS_ROOT } from './projects.js';
 import { setupRenderWebSocket, setupRenderRoutes } from './render.js';
 import { setupTranscribeRoutes } from './transcribe.js';
+import { setupYouTubeAndUrlRoutes } from './youtube.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,6 +33,7 @@ app.get('/api/health', (_req, res) => {
 setupProjectRoutes(app);
 setupRenderRoutes(app);
 setupTranscribeRoutes(app);
+setupYouTubeAndUrlRoutes(app);
 
 const server = http.createServer(app);
 setupRenderWebSocket(server);

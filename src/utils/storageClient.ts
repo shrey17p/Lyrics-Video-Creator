@@ -253,3 +253,46 @@ export async function saveMediaFile(projectId: string, file: File): Promise<Medi
     url: objectUrl,
   };
 }
+
+export async function saveImageFromUrl(projectId: string, imageUrl: string): Promise<MediaAsset> {
+  if (await isLocalServerAvailable()) {
+    const res = await fetch(`/api/projects/${projectId}/fetch-image-url`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: imageUrl }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to fetch image URL');
+    return data.asset;
+  }
+
+  return {
+    id: `url-${Date.now().toString(36)}`,
+    name: 'Banner URL',
+    filename: 'banner-url.jpg',
+    url: imageUrl,
+  };
+}
+
+export async function importFromYouTube(
+  projectId: string,
+  youtubeUrl: string
+): Promise<{
+  title: string;
+  audio: MediaAsset;
+  lyrics: { id: string; text: string; startTime: number; endTime: number }[];
+}> {
+  if (!(await isLocalServerAvailable())) {
+    throw new Error(
+      'YouTube audio/caption download requires running SonicLyric locally (npm run dev with yt-dlp installed). On Vercel, please upload an MP3/WAV file.'
+    );
+  }
+  const res = await fetch(`/api/projects/${projectId}/import-youtube`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: youtubeUrl }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'YouTube import failed');
+  return data;
+}

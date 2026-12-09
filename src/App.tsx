@@ -13,7 +13,9 @@ import { sharedAudioAnalyzer } from './utils/audioAnalyzer';
 import { ImageCache } from './engine/canvas2dRenderer';
 import {
   createProject,
+  importFromYouTube,
   loadProject,
+  saveImageFromUrl,
   saveMediaFile,
   saveProject,
 } from './utils/storageClient';
@@ -265,6 +267,34 @@ export function App() {
     }
   };
 
+  const handleUseBannerUrl = async (url: string) => {
+    if (!project) return;
+    const asset = await saveImageFromUrl(project.id, url);
+    updateProject((prev) => ({
+      ...prev,
+      images: [...prev.images, asset],
+      activeBackgroundImageId: asset.id,
+    }));
+  };
+
+  const handleImportYouTube = async (url: string) => {
+    if (!project) return;
+    const data = await importFromYouTube(project.id, url);
+    const importedLyrics: LyricLine[] = (data.lyrics || []).map((ln) => ({
+      ...ln,
+      words: distributeWordsEvenly(ln),
+    }));
+    updateProject((prev) => ({
+      ...prev,
+      audio: data.audio,
+      lyrics: importedLyrics.length > 0 ? importedLyrics : prev.lyrics,
+      settings: {
+        ...prev.settings,
+        songTitle: data.title || prev.settings.songTitle,
+      },
+    }));
+  };
+
   const handleCreateProject = async (name = 'My Lyric Video') => {
     const created = await createProject(createInitialProjectPayload(name));
     setProject(created);
@@ -421,6 +451,8 @@ export function App() {
           onUploadAudio={handleUploadAudio}
           onUploadCoverImage={handleUploadCoverImage}
           onUploadBannerImage={handleUploadBannerImage}
+          onUseBannerUrl={handleUseBannerUrl}
+          onImportYouTube={handleImportYouTube}
           onUploadChannelLogo={handleUploadChannelLogo}
           onSetLyrics={(lyrics) => updateProject((p) => ({ ...p, lyrics }))}
           onUpdateLyric={(id, patch) =>
