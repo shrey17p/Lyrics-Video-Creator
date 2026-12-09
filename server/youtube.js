@@ -9,19 +9,29 @@ import { PROJECTS_ROOT } from './projects.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-function findYtDlpBinary() {
+function findYtDlpCommand() {
   const candidates = ['yt-dlp', 'yt-dlp.exe'];
   for (const c of candidates) {
     try {
       const check = process.platform === 'win32' ? `where ${c}` : `which ${c}`;
       execSync(check, { stdio: 'ignore' });
-      return c;
+      return { bin: c, prefixArgs: [] };
     } catch {
       // continue
     }
   }
   const localBin = path.resolve(__dirname, '..', 'bin', process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
-  if (fs.existsSync(localBin)) return localBin;
+  if (fs.existsSync(localBin)) return { bin: localBin, prefixArgs: [] };
+
+  // Fallback to Python module: python -m yt_dlp
+  for (const py of ['python', 'python3', 'py']) {
+    try {
+      execSync(`${py} -m yt_dlp --version`, { stdio: 'ignore' });
+      return { bin: py, prefixArgs: ['-m', 'yt_dlp'] };
+    } catch {
+      // continue
+    }
+  }
   return null;
 }
 
@@ -104,11 +114,11 @@ export function setupYouTubeAndUrlRoutes(app) {
       return res.status(400).json({ error: 'Please paste a valid YouTube link.' });
     }
 
-    const ytBin = findYtDlpBinary();
-    if (!ytBin) {
+    const ytCmd = findYtDlpCommand();
+    if (!ytCmd) {
       return res.status(400).json({
         error:
-          'yt-dlp is not installed on this computer. Install it via "winget install yt-dlp" (then restart npm run dev) to fetch YouTube audio & captions.',
+          'yt-dlp is not installed on this computer. Install it via "winget install yt-dlp" or "pip install yt-dlp" (then restart npm run dev).',
       });
     }
 
@@ -144,7 +154,7 @@ export function setupYouTubeAndUrlRoutes(app) {
       let stderrLog = '';
 
       await new Promise((resolve, reject) => {
-        const proc = spawn(ytBin, args);
+        const proc = spawn(ytCmd.bin, [...ytCmd.prefixArgs, ...args]);
         proc.stdout.on('data', (d) => stdoutLines.push(d.toString().trim()));
         proc.stderr.on('data', (d) => (stderrLog += d.toString()));
         proc.on('close', (code) => {
