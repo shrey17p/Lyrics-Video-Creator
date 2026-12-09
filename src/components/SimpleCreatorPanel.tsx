@@ -23,7 +23,10 @@ interface SimpleCreatorPanelProps {
   onUploadAudio: (file: File) => void;
   onUploadCoverImage: (file: File) => void;
   onUploadBannerImage: (file: File) => void;
+  onUseCoverUrl: (url: string) => Promise<void>;
   onUseBannerUrl: (url: string) => Promise<void>;
+  onRemoveCoverImage: () => void;
+  onRemoveBannerImage: () => void;
   onImportYouTube: (url: string) => Promise<void>;
   onUploadChannelLogo: (file: File) => void;
   onSetLyrics: (lyrics: LyricLine[]) => void;
@@ -39,7 +42,10 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
   onUploadAudio,
   onUploadCoverImage,
   onUploadBannerImage,
+  onUseCoverUrl,
   onUseBannerUrl,
+  onRemoveCoverImage,
+  onRemoveBannerImage,
   onImportYouTube,
   onUploadChannelLogo,
   onSetLyrics,
@@ -53,6 +59,9 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
   const [ytUrl, setYtUrl] = useState('');
   const [ytBusy, setYtBusy] = useState(false);
   const [ytMsg, setYtMsg] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState('');
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverMsg, setCoverMsg] = useState<string | null>(null);
   const [bannerUrl, setBannerUrl] = useState('');
   const [bannerBusy, setBannerBusy] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
@@ -149,51 +158,111 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
         )}
 
         <div className="grid grid-cols-2 gap-2.5">
-          <label className="rounded-lg border border-dashed border-zinc-700 hover:border-emerald-500 bg-zinc-950/70 p-2 cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center transition min-h-[82px] relative overflow-hidden">
-            {coverAsset ? (
-              <>
-                <img src={coverAsset.url} alt="Cover" className="absolute inset-0 w-full h-full object-cover opacity-45" />
-                <span className="relative z-10 text-[11px] font-semibold text-white bg-black/65 px-2 py-0.5 rounded">Cover Art ✓</span>
-              </>
-            ) : (
-              <>
-                <ImageIcon className="w-4 h-4 text-emerald-400" />
-                <span className="text-[11px] text-zinc-300 font-medium">Cover Image</span>
-              </>
+          <div className="relative">
+            <label className="rounded-lg border border-dashed border-zinc-700 hover:border-emerald-500 bg-zinc-950/70 p-2 cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center transition min-h-[82px] relative overflow-hidden">
+              {coverAsset ? (
+                <>
+                  <img src={coverAsset.url} alt="Cover" className="absolute inset-0 w-full h-full object-cover opacity-45" />
+                  <span className="relative z-10 text-[11px] font-semibold text-white bg-black/65 px-2 py-0.5 rounded">Cover Art ✓</span>
+                </>
+              ) : (
+                <>
+                  <ImageIcon className="w-4 h-4 text-emerald-400" />
+                  <span className="text-[11px] text-zinc-300 font-medium">Cover Image</span>
+                </>
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onUploadCoverImage(f);
+                }}
+              />
+            </label>
+            {coverAsset && (
+              <button
+                type="button"
+                onClick={onRemoveCoverImage}
+                className="absolute top-1 right-1 z-20 p-1 rounded bg-black/75 hover:bg-red-600 text-zinc-200"
+                title="Remove Cover Image"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
             )}
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) onUploadCoverImage(f);
-              }}
-            />
-          </label>
+          </div>
 
-          <label className="rounded-lg border border-dashed border-zinc-700 hover:border-sky-500 bg-zinc-950/70 p-2 cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center transition min-h-[82px] relative overflow-hidden">
-            {bannerAsset ? (
-              <>
-                <img src={bannerAsset.url} alt="Banner" className="absolute inset-0 w-full h-full object-cover opacity-45" />
-                <span className="relative z-10 text-[11px] font-semibold text-white bg-black/65 px-2 py-0.5 rounded">Banner BG ✓</span>
-              </>
-            ) : (
-              <>
-                <Upload className="w-4 h-4 text-sky-400" />
-                <span className="text-[11px] text-zinc-300 font-medium">Banner / BG</span>
-              </>
+          <div className="relative">
+            <label className="rounded-lg border border-dashed border-zinc-700 hover:border-sky-500 bg-zinc-950/70 p-2 cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center transition min-h-[82px] relative overflow-hidden">
+              {bannerAsset ? (
+                <>
+                  <img src={bannerAsset.url} alt="Banner" className="absolute inset-0 w-full h-full object-cover opacity-45" />
+                  <span className="relative z-10 text-[11px] font-semibold text-white bg-black/65 px-2 py-0.5 rounded">Banner BG ✓</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-4 h-4 text-sky-400" />
+                  <span className="text-[11px] text-zinc-300 font-medium">Banner / BG</span>
+                </>
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onUploadBannerImage(f);
+                }}
+              />
+            </label>
+            {bannerAsset && (
+              <button
+                type="button"
+                onClick={onRemoveBannerImage}
+                className="absolute top-1 right-1 z-20 p-1 rounded bg-black/75 hover:bg-red-600 text-zinc-200"
+                title="Remove Banner Image"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
             )}
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) onUploadBannerImage(f);
+          </div>
+        </div>
+
+        {/* Paste Cover Image URL */}
+        <div className="space-y-1">
+          <div className="flex gap-1.5">
+            <div className="flex-1 flex items-center gap-1.5 rounded-md bg-zinc-950 border border-zinc-800 px-2 py-1">
+              <Link2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <input
+                value={coverUrl}
+                onChange={(e) => setCoverUrl(e.target.value)}
+                placeholder="Paste cover image URL..."
+                className="w-full bg-transparent text-[11px] text-zinc-100 focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={coverBusy || !coverUrl.trim()}
+              onClick={async () => {
+                setCoverBusy(true);
+                setCoverMsg(null);
+                try {
+                  await onUseCoverUrl(coverUrl.trim());
+                  setCoverUrl('');
+                  setCoverMsg('Cover image applied!');
+                } catch (err) {
+                  setCoverMsg((err as Error).message);
+                } finally {
+                  setCoverBusy(false);
+                }
               }}
-            />
-          </label>
+              className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-[11px] font-medium text-zinc-100 shrink-0"
+            >
+              {coverBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Cover Link'}
+            </button>
+          </div>
+          {coverMsg && <div className="text-[10px] text-zinc-400">{coverMsg}</div>}
         </div>
 
         {/* Paste Banner Image URL */}
@@ -352,22 +421,46 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
           </select>
         </div>
 
-        {/* Cover / Rotating Disc Style */}
-        <div className="space-y-1">
-          <span className="text-[11px] text-zinc-400">Left Cover / Rotating Disc Style</span>
-          <select
-            value={project.settings.coverStyle || 'sleeve-vinyl-right'}
-            onChange={(e) =>
-              onUpdateSettings({ coverStyle: e.target.value as CustomizationSettings['coverStyle'] })
-            }
-            className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
-          >
-            <option value="sleeve-vinyl-right">Album Sleeve + Rotating Vinyl (Peeking)</option>
-            <option value="turntable-disc">Full Rotating Turntable + Tonearm</option>
-            <option value="floating-vinyl-glow">Spinning Vinyl + Neon Glow Ring</option>
-            <option value="cd-jewel">Spinning Iridescent CD Disc</option>
-            <option value="cover-only">Clean Rounded Cover Only</option>
-          </select>
+        {/* Cover / Rotating Disc Style + Gap + Show Card Toggle */}
+        <div className="space-y-2">
+          <div className="space-y-1">
+            <span className="text-[11px] text-zinc-400">Cover / Rotating Disc Style</span>
+            <select
+              value={project.settings.coverStyle || 'sleeve-vinyl-right'}
+              onChange={(e) =>
+                onUpdateSettings({ coverStyle: e.target.value as CustomizationSettings['coverStyle'] })
+              }
+              className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+            >
+              <option value="sleeve-vinyl-right">Album Sleeve + Rotating Vinyl (Peeking)</option>
+              <option value="turntable-disc">Full Rotating Turntable + Tonearm</option>
+              <option value="floating-vinyl-glow">Spinning Vinyl + Neon Glow Ring</option>
+              <option value="cd-jewel">Spinning Iridescent CD Disc</option>
+              <option value="cover-only">Clean Rounded Cover Only</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 items-center">
+            <label className="space-y-0.5">
+              <span className="text-[10px] text-zinc-400">Cover–Title Gap ({project.settings.coverTitleGap ?? 44}px)</span>
+              <input
+                type="range"
+                min={12}
+                max={120}
+                value={project.settings.coverTitleGap ?? 44}
+                onChange={(e) => onUpdateSettings({ coverTitleGap: Number(e.target.value) })}
+                className="w-full"
+              />
+            </label>
+            <label className="flex items-center justify-between bg-zinc-950 px-2.5 py-1.5 rounded border border-zinc-800 text-[11px] text-zinc-200">
+              <span>Show Cover Card</span>
+              <input
+                type="checkbox"
+                checked={project.settings.showCoverCard ?? true}
+                onChange={(e) => onUpdateSettings({ showCoverCard: e.target.checked })}
+              />
+            </label>
+          </div>
         </div>
 
         {/* Visualizer Variant & Placement */}

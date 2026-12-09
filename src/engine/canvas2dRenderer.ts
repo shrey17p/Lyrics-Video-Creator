@@ -1117,7 +1117,8 @@ function renderAppleScroll(
   }
 
   // Song Title & Artist under cover/disc
-  const metaY = coverY + coverSize + 44 * sc;
+  const gapPx = (s.coverTitleGap ?? 44) * sc;
+  const metaY = coverY + coverSize + gapPx;
   ctx.save();
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
@@ -1444,7 +1445,7 @@ function renderHandwrittenDoodle(
   ctx.globalAlpha = clamp01(progress * 1.4);
 
   ctx.fillStyle = s.textColor;
-  ctx.font = `700 ${82 * sc}px "Segoe Script", "Comic Sans MS", cursive`;
+  ctx.font = `700 ${Math.max(52, s.fontSize * 1.15) * sc}px ${s.fontFamily}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(0,0,0,0.65)';
@@ -1488,7 +1489,7 @@ function fmtMMSS(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function renderLofiChillCard(
+function drawBottomLeftCoverCard(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
@@ -1496,16 +1497,16 @@ function renderLofiChillCard(
   project: ProjectData,
   audio: AudioAnalysisFrame,
   imageCache: ImageCache,
-  activeLine: LyricLine | null
+  sc: number
 ) {
   const s = project.settings;
-  const sc = Math.min(w, h) / 1080;
+  if (!s.showCoverCard) return;
+
   const padX = 86 * sc;
   const bottomY = h - 72 * sc;
-
-  const coverSize = 165 * sc;
+  const coverSize = 155 * sc;
   const coverX = padX;
-  const coverY = bottomY - coverSize - 88 * sc;
+  const coverY = bottomY - coverSize - 84 * sc;
   const coverImg = getCoverImage(project, imageCache);
 
   ctx.save();
@@ -1521,32 +1522,83 @@ function renderLofiChillCard(
   }
   ctx.restore();
 
+  const textGap = Math.max(24, (s.coverTitleGap ?? 44) * 0.75) * sc;
   ctx.save();
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.font = `500 ${20 * sc}px ${s.fontFamily}`;
-  ctx.fillText(s.artistName.toUpperCase(), coverX, coverY + coverSize + 34 * sc);
+  ctx.font = `500 ${19 * sc}px ${s.fontFamily}`;
+  ctx.fillText(s.artistName.toUpperCase(), coverX, coverY + coverSize + textGap);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = `700 ${36 * sc}px ${s.fontFamily}`;
-  ctx.fillText(s.songTitle, coverX, coverY + coverSize + 76 * sc);
+  ctx.font = `700 ${34 * sc}px ${s.fontFamily}`;
+  ctx.fillText(s.songTitle, coverX, coverY + coverSize + textGap + 40 * sc);
   ctx.restore();
 
-  const waveW = 480 * sc;
-  const waveH = 54 * sc;
-  const waveX = w - padX - waveW;
-  const waveY = bottomY - waveH;
-
+  // Bottom-Right Timecode
   ctx.save();
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(255,255,255,0.78)';
-  ctx.font = `500 ${22 * sc}px ${s.fontFamily}`;
-  ctx.fillText(`${fmtMMSS(t)} - ${fmtMMSS(project.audioDuration || 180)}`, w - padX, waveY - 14 * sc);
+  ctx.font = `500 ${21 * sc}px ${s.fontFamily}`;
+  ctx.fillText(`${fmtMMSS(t)} - ${fmtMMSS(project.audioDuration || 180)}`, w - padX, h - 134 * sc);
   ctx.restore();
+}
 
-  if (s.visualizerEnabled) {
-    drawMiniVisualizerVariant(ctx, waveX, waveY, waveW, waveH, t, project, audio, sc);
+function drawMovableOverlayVisualizer(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  project: ProjectData,
+  audio: AudioAnalysisFrame,
+  sc: number
+) {
+  const s = project.settings;
+  if (!s.visualizerEnabled) return;
+
+  const scale = s.visualizerScale || 1.0;
+  const padX = 86 * sc;
+  let vw = 460 * sc * scale;
+  let vh = 56 * sc * scale;
+  let vx = w - padX - vw;
+  let vy = h - 72 * sc - vh;
+
+  if (s.visualizerPlacement === 'bottom-full') {
+    vw = w * 0.9 * scale;
+    vh = 96 * sc * scale;
+    vx = (w - vw) / 2;
+    vy = h - vh - 16 * sc;
+  } else if (s.visualizerPlacement === 'under-lyrics') {
+    vw = 520 * sc * scale;
+    vh = 64 * sc * scale;
+    vx = (w - vw) / 2;
+    vy = h * 0.76;
+  } else if (s.visualizerPlacement === 'custom') {
+    vw = 500 * sc * scale;
+    vh = 68 * sc * scale;
+    vx = (w - vw) / 2;
+    vy = h * 0.5 - vh / 2;
   }
+
+  vx += ((s.visualizerX || 0) / 100) * (w * 0.45);
+  vy += ((s.visualizerY || 0) / 100) * (h * 0.45);
+  drawMiniVisualizerVariant(ctx, vx, vy, vw, vh, t, project, audio, sc);
+}
+
+function renderLofiChillCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  project: ProjectData,
+  audio: AudioAnalysisFrame,
+  imageCache: ImageCache,
+  activeLine: LyricLine | null
+) {
+  const s = project.settings;
+  const sc = Math.min(w, h) / 1080;
+
+  drawBottomLeftCoverCard(ctx, w, h, t, project, audio, imageCache, sc);
+  drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
 
   if (activeLine) {
     const elapsed = t - activeLine.startTime;
@@ -1558,14 +1610,14 @@ function renderLofiChillCard(
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = s.textColor || '#ffffff';
-    ctx.font = `600 ${Math.max(44, s.fontSize * 0.95) * sc}px ${s.fontFamily}`;
+    ctx.font = `600 ${Math.max(40, s.fontSize * 0.95) * sc}px ${s.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.75)';
     ctx.shadowBlur = 22 * sc;
 
     const lines = wrapTextLines(ctx, activeLine.text, w * 0.78).slice(0, 3);
-    const lineH = Math.max(44, s.fontSize * 0.95) * 1.28 * sc;
+    const lineH = Math.max(40, s.fontSize * 0.95) * 1.28 * sc;
     const startY = h * 0.48 - ((lines.length - 1) * lineH) / 2 + (1 - enterP) * 24 * sc;
     lines.forEach((ln, i) => ctx.fillText(ln, w / 2, startY + i * lineH));
     ctx.restore();
@@ -1579,6 +1631,7 @@ function renderColorfulBrushStack(
   t: number,
   project: ProjectData,
   audio: AudioAnalysisFrame,
+  imageCache: ImageCache,
   activeLine: LyricLine | null
 ) {
   const s = project.settings;
@@ -1596,6 +1649,9 @@ function renderColorfulBrushStack(
   }
   ctx.restore();
 
+  drawBottomLeftCoverCard(ctx, w, h, t, project, audio, imageCache, sc);
+  drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
+
   if (!activeLine) return;
 
   const words = activeLine.text.split(/\s+/).filter(Boolean);
@@ -1610,12 +1666,12 @@ function renderColorfulBrushStack(
   const dur = Math.max(0.4, activeLine.endTime - activeLine.startTime);
   const elapsed = t - activeLine.startTime;
   const exitAlpha = clamp01((activeLine.endTime - t) / 0.25);
-  const fontPx = Math.max(60, s.fontSize * 1.25) * sc;
+  const fontPx = Math.max(54, s.fontSize * 1.18) * sc;
   const lineH = fontPx * 1.26;
   const startY = h / 2 - ((rows.length - 1) * lineH) / 2;
 
   ctx.save();
-  ctx.font = `700 ${fontPx}px "Segoe Script", "Comic Sans MS", cursive`;
+  ctx.font = `700 ${fontPx}px ${s.fontFamily}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -1634,6 +1690,272 @@ function renderColorfulBrushStack(
     ctx.shadowBlur = 18 * sc;
     ctx.fillText(rowText, 0, 0);
     ctx.restore();
+  });
+
+  ctx.restore();
+}
+
+function renderLiquidPinkPaint(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  project: ProjectData,
+  audio: AudioAnalysisFrame,
+  imageCache: ImageCache,
+  activeLine: LyricLine | null
+) {
+  const s = project.settings;
+  const sc = Math.min(w, h) / 1080;
+  drawBottomLeftCoverCard(ctx, w, h, t, project, audio, imageCache, sc);
+  drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
+  if (!activeLine) return;
+
+  const elapsed = t - activeLine.startTime;
+  const exitP = clamp01((activeLine.endTime - t) / 0.25);
+  const enter = easeOutBack(clamp01(elapsed / 0.45));
+  const paintColor = s.secondaryColor || '#ec4899';
+
+  ctx.save();
+  ctx.globalAlpha = clamp01(elapsed / 0.2) * exitP;
+  ctx.translate(w / 2, h / 2);
+
+  // Liquid wave organic stretch
+  const stretchX = 1 + Math.sin(t * 4.5) * 0.035 + audio.bass * 0.04;
+  const stretchY = 1 + Math.cos(t * 3.8) * 0.035;
+  ctx.scale(enter * stretchX, enter * stretchY);
+
+  const fontPx = Math.max(66, s.fontSize * 1.35) * sc;
+  ctx.font = `900 ${fontPx}px ${s.fontFamily}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = paintColor;
+  ctx.shadowColor = paintColor;
+  ctx.shadowBlur = 24 * sc;
+
+  const lines = wrapTextLines(ctx, activeLine.text.toUpperCase(), w * 0.72).slice(0, 3);
+  const lineH = fontPx * 1.15;
+  const topY = -((lines.length - 1) * lineH) / 2;
+  lines.forEach((ln, i) => ctx.fillText(ln, 0, topY + i * lineH));
+
+  // Organic liquid paint splash droplets & swoosh under text
+  ctx.shadowBlur = 0;
+  for (let i = 0; i < 8; i++) {
+    const angle = i * 0.9 + Math.sin(t * 2 + i) * 0.2;
+    const dist = (180 + (i % 3) * 70) * sc;
+    const dx = Math.cos(angle) * dist * 1.5;
+    const dy = Math.sin(angle) * dist * 0.75;
+    const r = (4 + (i % 4) * 3) * sc * enter;
+    ctx.beginPath();
+    ctx.arc(dx, dy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function renderZoomPanKinetic(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  project: ProjectData,
+  audio: AudioAnalysisFrame,
+  imageCache: ImageCache,
+  activeIdx: number,
+  activeLine: LyricLine | null
+) {
+  const s = project.settings;
+  const sc = Math.min(w, h) / 1080;
+  const bgImg = getBannerImage(project, imageCache) || getCoverImage(project, imageCache);
+
+  // Zoom into a different random focal part of the image per lyric line
+  if (bgImg) {
+    const idx = Math.max(0, activeIdx);
+    const localT = activeLine ? clamp01((t - activeLine.startTime) / Math.max(0.5, activeLine.endTime - activeLine.startTime)) : 0;
+    const ease = easeInOutQuart(Math.min(1, localT * 2.2));
+    const seedX = Math.sin(idx * 12.9898) * 0.26;
+    const seedY = Math.cos(idx * 78.233) * 0.22;
+    const zoom = 1.35 + (idx % 3) * 0.22 + ease * 0.14;
+    ctx.save();
+    drawCoverImage(ctx, bgImg, 0, 0, w, h, zoom, seedX * w * ease, seedY * h * ease);
+    ctx.fillStyle = `rgba(0,0,0,${Math.max(0.35, s.backgroundDim)})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  drawBottomLeftCoverCard(ctx, w, h, t, project, audio, imageCache, sc);
+  drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
+  if (!activeLine) return;
+
+  const elapsed = t - activeLine.startTime;
+  const exitP = clamp01((activeLine.endTime - t) / 0.2);
+  const pop = easeOutExpo(clamp01(elapsed / 0.3));
+  const textCol = s.textColor === '#ffffff' ? '#22c55e' : s.textColor;
+
+  ctx.save();
+  ctx.globalAlpha = clamp01(elapsed / 0.18) * exitP;
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(0.92 + 0.08 * pop, 0.92 + 0.08 * pop);
+  const fontPx = Math.max(58, s.fontSize * 1.15) * sc;
+  ctx.font = `900 ${fontPx}px ${s.fontFamily}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = textCol;
+  ctx.shadowColor = textCol;
+  ctx.shadowBlur = 26 * sc;
+
+  const lines = wrapTextLines(ctx, activeLine.text.toUpperCase(), w * 0.82).slice(0, 3);
+  const lineH = fontPx * 1.12;
+  const startY = -((lines.length - 1) * lineH) / 2;
+  lines.forEach((ln, i) => ctx.fillText(ln, 0, startY + i * lineH));
+  ctx.restore();
+}
+
+function renderStarryBlockLyrics(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  project: ProjectData,
+  audio: AudioAnalysisFrame,
+  imageCache: ImageCache,
+  activeLine: LyricLine | null
+) {
+  const s = project.settings;
+  const sc = Math.min(w, h) / 1080;
+
+  // Deep starry night sky (Image 6)
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 120; i++) {
+    const sx = ((Math.sin(i * 43.17) * 0.5 + 0.5) * w + t * (4 + (i % 5))) % w;
+    const sy = ((Math.cos(i * 91.73) * 0.5 + 0.5) * h) % h;
+    ctx.globalAlpha = 0.2 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.5 + i));
+    ctx.beginPath();
+    ctx.arc(sx, sy, (1 + (i % 3) * 0.8) * sc, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  drawBottomLeftCoverCard(ctx, w, h, t, project, audio, imageCache, sc);
+  drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
+  if (!activeLine) return;
+
+  const words = activeLine.text.split(/\s+/).filter(Boolean);
+  const rows: string[][] = [];
+  for (let i = 0; i < words.length; i += 2) {
+    rows.push(words.slice(i, i + 2));
+  }
+
+  const elapsed = t - activeLine.startTime;
+  const exitAlpha = clamp01((activeLine.endTime - t) / 0.25);
+  const fontPx = Math.max(58, s.fontSize * 1.2) * sc;
+  const lineH = fontPx * 1.12;
+  const startY = h / 2 - ((rows.length - 1) * lineH) / 2;
+  const accentCol = s.secondaryColor || '#ef4444';
+
+  ctx.save();
+  ctx.font = `800 ${fontPx}px ${s.fontFamily}`;
+  ctx.textBaseline = 'middle';
+
+  let wordIdx = 0;
+  rows.forEach((pair, rIdx) => {
+    const spaceW = ctx.measureText(' ').width;
+    const totalW = pair.reduce((acc, wd, i) => acc + ctx.measureText(wd).width + (i > 0 ? spaceW : 0), 0);
+    let cx = w / 2 - totalW / 2;
+    const ry = startY + rIdx * lineH;
+
+    pair.forEach((wd) => {
+      const delay = wordIdx * 0.1;
+      const p = easeOutBack(clamp01((elapsed - delay) / 0.32));
+      ctx.save();
+      ctx.globalAlpha = clamp01(p * 1.5) * exitAlpha;
+      ctx.fillStyle = wordIdx % 2 === 1 ? accentCol : s.textColor || '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.fillText(wd, cx, ry + (1 - p) * 20 * sc);
+      ctx.restore();
+      cx += ctx.measureText(wd).width + spaceW;
+      wordIdx += 1;
+    });
+  });
+
+  ctx.restore();
+}
+
+function renderFloatingWordLyrics(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  project: ProjectData,
+  audio: AudioAnalysisFrame,
+  imageCache: ImageCache,
+  activeLine: LyricLine | null
+) {
+  const s = project.settings;
+  const sc = Math.min(w, h) / 1080;
+
+  drawBottomLeftCoverCard(ctx, w, h, t, project, audio, imageCache, sc);
+  drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
+  if (!activeLine) return;
+
+  const words = activeLine.text.split(/\s+/).filter(Boolean);
+  const dur = Math.max(0.4, activeLine.endTime - activeLine.startTime);
+  const elapsed = t - activeLine.startTime;
+  const exitAlpha = clamp01((activeLine.endTime - t) / 0.28);
+  const fontPx = Math.max(52, s.fontSize * 1.1) * sc;
+
+  ctx.save();
+  ctx.font = `600 ${fontPx}px ${s.fontFamily}`;
+  ctx.textBaseline = 'middle';
+
+  // Wrap words into lines
+  const maxW = w * 0.76;
+  const spaceW = ctx.measureText(' ').width;
+  const lines: string[][] = [];
+  let curLine: string[] = [];
+  let curW = 0;
+  for (const wd of words) {
+    const ww = ctx.measureText(wd).width;
+    if (curW + ww > maxW && curLine.length > 0) {
+      lines.push(curLine);
+      curLine = [wd];
+      curW = ww + spaceW;
+    } else {
+      curLine.push(wd);
+      curW += ww + spaceW;
+    }
+  }
+  if (curLine.length > 0) lines.push(curLine);
+
+  const lineH = fontPx * 1.35;
+  const startY = h / 2 - ((lines.length - 1) * lineH) / 2;
+  let globalWordIdx = 0;
+
+  lines.forEach((lineWords, li) => {
+    const totalW = lineWords.reduce((acc, wd, i) => acc + ctx.measureText(wd).width + (i > 0 ? spaceW : 0), 0);
+    let cx = w / 2 - totalW / 2;
+    const ly = startY + li * lineH;
+
+    lineWords.forEach((wd) => {
+      const wordDelay = (globalWordIdx / Math.max(1, words.length)) * Math.min(dur * 0.65, 1.8);
+      const p = clamp01((elapsed - wordDelay) / 0.35);
+      const ease = easeOutExpo(p);
+      const floatY = Math.sin(t * 2.2 + globalWordIdx * 0.85) * 7 * sc;
+      const floatX = Math.cos(t * 1.6 + globalWordIdx * 0.6) * 3 * sc;
+
+      ctx.save();
+      ctx.globalAlpha = ease * exitAlpha;
+      ctx.fillStyle = s.textColor || '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,0.75)';
+      ctx.shadowBlur = 18 * sc;
+      ctx.textAlign = 'left';
+      ctx.fillText(wd, cx + floatX, ly + floatY + (1 - ease) * 18 * sc);
+      ctx.restore();
+
+      cx += ctx.measureText(wd).width + spaceW;
+      globalWordIdx += 1;
+    });
   });
 
   ctx.restore();
@@ -1683,46 +2005,74 @@ export function render2DFrame(
   }
 
   if (tid === 'colorful-brush-stack') {
-    renderColorfulBrushStack(ctx, w, h, t, project, audio, activeLine);
+    renderColorfulBrushStack(ctx, w, h, t, project, audio, imageCache, activeLine);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
+    return;
+  }
+
+  if (tid === 'liquid-pink-paint') {
+    renderLiquidPinkPaint(ctx, w, h, t, project, audio, imageCache, activeLine);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
+    return;
+  }
+
+  if (tid === 'zoom-pan-kinetic') {
+    renderZoomPanKinetic(ctx, w, h, t, project, audio, imageCache, activeIdx, activeLine);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
+    return;
+  }
+
+  if (tid === 'starry-block-lyrics') {
+    renderStarryBlockLyrics(ctx, w, h, t, project, audio, imageCache, activeLine);
+    drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
+    return;
+  }
+
+  if (tid === 'floating-word-lyrics') {
+    renderFloatingWordLyrics(ctx, w, h, t, project, audio, imageCache, activeLine);
     drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-90') {
     renderKinetic90(ctx, w, h, t, project, audio, activeLine);
+    drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
     drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-slam') {
     renderKineticSlam(ctx, w, h, t, project, audio, activeLine);
-    drawVisualizer(ctx, w, h, t, project, audio);
+    drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
     drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-elastic') {
     renderKineticElastic(ctx, w, h, t, project, audio, activeLine);
-    drawVisualizer(ctx, w, h, t, project, audio);
+    drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
     drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-split') {
     renderKineticSplit(ctx, w, h, t, project, activeLine);
+    drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
     drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'kinetic-type-wall') {
     renderKineticTypeWall(ctx, w, h, t, project, activeIdx);
+    drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
     drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }
 
   if (tid === 'handwritten-doodle') {
     renderHandwrittenDoodle(ctx, w, h, t, project, activeLine);
-    drawVisualizer(ctx, w, h, t, project, audio);
+    drawBottomLeftCoverCard(ctx, w, h, t, project, audio, imageCache, sc);
+    drawMovableOverlayVisualizer(ctx, w, h, t, project, audio, sc);
     drawYouTubeOverlay(ctx, w, h, t, project, audio, imageCache, sc);
     return;
   }

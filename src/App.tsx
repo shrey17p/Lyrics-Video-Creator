@@ -280,6 +280,16 @@ export function App() {
     }
   };
 
+  const handleUseCoverUrl = async (url: string) => {
+    if (!project) return;
+    const asset = await saveImageFromUrl(project.id, url);
+    updateProject((prev) => ({
+      ...prev,
+      images: [...prev.images, asset],
+      albumCoverImageId: asset.id,
+    }));
+  };
+
   const handleUseBannerUrl = async (url: string) => {
     if (!project) return;
     const asset = await saveImageFromUrl(project.id, url);
@@ -464,7 +474,10 @@ export function App() {
           onUploadAudio={handleUploadAudio}
           onUploadCoverImage={handleUploadCoverImage}
           onUploadBannerImage={handleUploadBannerImage}
+          onUseCoverUrl={handleUseCoverUrl}
           onUseBannerUrl={handleUseBannerUrl}
+          onRemoveCoverImage={() => updateProject((p) => ({ ...p, albumCoverImageId: null }))}
+          onRemoveBannerImage={() => updateProject((p) => ({ ...p, activeBackgroundImageId: null }))}
           onImportYouTube={handleImportYouTube}
           onUploadChannelLogo={handleUploadChannelLogo}
           onSetLyrics={(lyrics) => updateProject((p) => ({ ...p, lyrics }))}

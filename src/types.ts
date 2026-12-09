@@ -85,6 +85,8 @@ export interface CustomizationSettings {
 
   // Visualizer & Cover Disc Style
   coverStyle: 'cover-only' | 'sleeve-vinyl-right' | 'turntable-disc' | 'cd-jewel' | 'floating-vinyl-glow';
+  coverTitleGap: number; // 12 to 120 px
+  showCoverCard: boolean;
   visualizerEnabled: boolean;
   visualizerStyle: 'waveform' | 'circular' | 'bars' | 'particles' | 'none';
   visualizerVariant: 'bars' | 'layered-wave' | 'mirrored-wave' | 'circular-ring' | 'spectrum-line' | 'dual-dots' | 'stereo-lcr';
