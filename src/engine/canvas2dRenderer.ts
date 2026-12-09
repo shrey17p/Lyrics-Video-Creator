@@ -962,11 +962,21 @@ function drawYouTubeOverlay(
 
   if (s.showSubscribeLike) {
     const ctaH = 48 * sc;
-    const ctaY = startY + 4 * sc;
     const likeW = 104 * sc;
     const subW = 152 * sc;
     const totalW = likeW + subW + 10 * sc;
-    const bx = isRight ? curX - totalW : curX;
+    const subCorner = s.subscribeCorner || 'top-right';
+
+    let bx = isRight ? curX - totalW : curX;
+    let ctaY = startY + 4 * sc;
+
+    if (subCorner !== 'same') {
+      const subRight = subCorner === 'top-right' || subCorner === 'bottom-right';
+      const subBottom = subCorner === 'bottom-left' || subCorner === 'bottom-right';
+      bx = subRight ? w - pad - totalW : pad;
+      ctaY = subBottom ? h - pad - ctaH : pad + 4 * sc;
+    }
+
     const pulse = 1 + (audio.bass > 0.35 ? 0.04 : 0) + Math.sin(t * 3) * 0.015;
 
     ctx.save();

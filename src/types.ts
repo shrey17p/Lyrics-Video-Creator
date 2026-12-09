@@ -104,6 +104,7 @@ export interface CustomizationSettings {
   channelHandle: string;
   showSubscribeLike: boolean;
   youtubeCorner: 'top-left' | 'top-right' | 'bottom-left';
+  subscribeCorner?: 'same' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
   // Audio Effects (8D, 3D, Bass Boost, Nightcore, Lo-Fi, Reverb)
   audioEffect: 'none' | '8d-audio' | '3d-audio' | 'bass-boost' | 'nightcore' | 'lofi' | 'slowed-reverb' | 'reverb';

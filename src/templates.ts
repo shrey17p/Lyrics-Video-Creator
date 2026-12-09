@@ -61,6 +61,7 @@ export const DEFAULT_SETTINGS: CustomizationSettings = {
   channelHandle: '@mytunes',
   showSubscribeLike: false,
   youtubeCorner: 'top-left',
+  subscribeCorner: 'top-right',
 
   audioEffect: 'none',
   audioSpeed: 1.0,
@@ -97,10 +98,19 @@ export const AUDIO_FX_PRESETS: Record<
 
 export const FONT_OPTIONS = [
   { label: 'Inter (Modern Sans)', value: 'Inter, system-ui, sans-serif' },
-  { label: 'Playfair Display (Serif)', value: '"Playfair Display", Georgia, serif' },
+  { label: 'Caveat (Chill Handwritten)', value: '"Caveat", "Segoe Script", cursive' },
+  { label: 'Indie Flower (Lo-Fi Marker)', value: '"Indie Flower", "Segoe Script", cursive' },
+  { label: 'Shadows Into Light (Soft Script)', value: '"Shadows Into Light", "Segoe Script", cursive' },
+  { label: 'Pacifico (Smooth Brush)', value: '"Pacifico", "Brush Script MT", cursive' },
+  { label: 'Permanent Marker (Street Brush)', value: '"Permanent Marker", Impact, cursive' },
+  { label: 'Amatic SC (Tall Indie)', value: '"Amatic SC", Impact, sans-serif' },
+  { label: 'Space Grotesk (Futuristic)', value: '"Space Grotesk", Inter, sans-serif' },
+  { label: 'Syne (Editorial Art)', value: '"Syne", Inter, sans-serif' },
+  { label: 'Bebas Neue (Bold Poster)', value: '"Bebas Neue", Impact, sans-serif' },
+  { label: 'Montserrat (Clean Geometric)', value: '"Montserrat", Inter, sans-serif' },
+  { label: 'Playfair Display (Luxury Serif)', value: '"Playfair Display", Georgia, serif' },
+  { label: 'JetBrains Mono (Lo-Fi Typewriter)', value: '"JetBrains Mono", "Courier New", monospace' },
   { label: 'Impact (Bold Condensed)', value: 'Impact, "Arial Narrow", sans-serif' },
-  { label: 'JetBrains Mono (Mono)', value: '"JetBrains Mono", "Courier New", monospace' },
-  { label: 'Georgia (Classic Serif)', value: 'Georgia, "Times New Roman", serif' },
 ];
 
 export const VIDEO_TEMPLATES: VideoTemplate[] = [

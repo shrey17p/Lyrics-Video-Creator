@@ -789,12 +789,34 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
                   onUpdateSettings({ youtubeCorner: e.target.value as CustomizationSettings['youtubeCorner'] })
                 }
                 className="rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-[11px] text-zinc-200"
+                title="Channel Badge Position"
               >
-                <option value="top-left">Top Left</option>
-                <option value="top-right">Top Right</option>
-                <option value="bottom-left">Bottom Left</option>
+                <option value="top-left">Badge: Top Left</option>
+                <option value="top-right">Badge: Top Right</option>
+                <option value="bottom-left">Badge: Bottom Left</option>
               </select>
             </div>
+
+            {project.settings.showSubscribeLike && (
+              <label className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                <span>Like & Sub Position</span>
+                <select
+                  value={project.settings.subscribeCorner || 'top-right'}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      subscribeCorner: e.target.value as CustomizationSettings['subscribeCorner'],
+                    })
+                  }
+                  className="rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-[11px] text-zinc-200"
+                >
+                  <option value="top-right">Top Right</option>
+                  <option value="bottom-right">Bottom Right</option>
+                  <option value="top-left">Top Left</option>
+                  <option value="bottom-left">Bottom Left</option>
+                  <option value="same">Next to Channel Badge</option>
+                </select>
+              </label>
+            )}
 
             <div className="flex gap-1.5">
               <div className="flex-1 flex items-center gap-1.5 rounded-md bg-zinc-950 border border-zinc-800 px-2 py-1">
