@@ -532,6 +532,7 @@ export function App() {
           onUpdateSettings={(patch: Partial<CustomizationSettings>) =>
             updateProject((p) => ({ ...p, settings: { ...p.settings, ...patch } }))
           }
+          syncIndex={syncIndex}
           onSetTapSyncIndex={setSyncIndex}
         />
 
@@ -550,6 +551,7 @@ export function App() {
           syncIndex={syncIndex}
           onStampSyncLine={handleStampSyncLine}
           onUndoSyncLine={() => setSyncIndex((i) => Math.max(0, i - 1))}
+          onSkipSyncLine={() => setSyncIndex((i) => Math.min((project?.lyrics.length || 1) - 1, i + 1))}
         />
       </div>
 

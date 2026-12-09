@@ -43,6 +43,7 @@ interface SimpleCreatorPanelProps {
   onUpdateLyric: (id: string, patch: Partial<LyricLine>) => void;
   onSelectTemplate: (templateId: string) => void;
   onUpdateSettings: (patch: Partial<CustomizationSettings>) => void;
+  syncIndex: number;
   onSetTapSyncIndex: (idx: number) => void;
 }
 
@@ -66,6 +67,7 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
   onUpdateLyric,
   onSelectTemplate,
   onUpdateSettings,
+  syncIndex,
   onSetTapSyncIndex,
 }) => {
   const [pasteBox, setPasteBox] = useState('');
@@ -508,38 +510,55 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
 
         {showLyricsList && (
           <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-            {project.lyrics.map((ln, idx) => (
-              <div key={ln.id} className="flex items-center gap-1.5 text-[11px] bg-zinc-950 p-1.5 rounded border border-zinc-800">
-                <button
-                  onClick={() => {
-                    onSeek(ln.startTime);
-                    onSetTapSyncIndex(idx);
-                  }}
-                  className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:text-white"
-                  title="Jump to line & set as next sync target"
+            {project.lyrics.map((ln, idx) => {
+              const isSyncTarget = idx === syncIndex;
+              return (
+                <div
+                  key={ln.id}
+                  className={`flex items-center gap-1.5 text-[11px] p-1.5 rounded border ${
+                    isSyncTarget ? 'bg-amber-500/10 border-amber-500/60' : 'bg-zinc-950 border-zinc-800'
+                  }`}
                 >
-                  #{idx + 1}
-                </button>
-                <input
-                  value={ln.text}
-                  onChange={(e) => onUpdateLyric(ln.id, { text: e.target.value })}
-                  className="flex-1 bg-transparent text-zinc-200 focus:outline-none min-w-0"
-                />
-                <input
-                  type="number"
-                  step="0.1"
-                  value={ln.startTime}
-                  onChange={(e) => onUpdateLyric(ln.id, { startTime: Math.max(0, Number(e.target.value)) })}
-                  className="w-12 bg-zinc-900 border border-zinc-800 rounded px-1 text-[10px] font-mono text-zinc-300"
-                />
-                <button
-                  onClick={() => onSetLyrics(project.lyrics.filter((l) => l.id !== ln.id))}
-                  className="text-zinc-500 hover:text-red-400"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
+                  <button
+                    type="button"
+                    onClick={() => onSeek(ln.startTime)}
+                    className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:text-white"
+                    title="Jump playhead to this line's timestamp"
+                  >
+                    #{idx + 1}
+                  </button>
+                  <input
+                    value={ln.text}
+                    onChange={(e) => onUpdateLyric(ln.id, { text: e.target.value })}
+                    className="flex-1 bg-transparent text-zinc-200 focus:outline-none min-w-0"
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={ln.startTime}
+                    onChange={(e) => onUpdateLyric(ln.id, { startTime: Math.max(0, Number(e.target.value)) })}
+                    className="w-12 bg-zinc-900 border border-zinc-800 rounded px-1 text-[10px] font-mono text-zinc-300"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onSetTapSyncIndex(idx)}
+                    className={`px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0 ${
+                      isSyncTarget ? 'bg-amber-500 text-black' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                    }`}
+                    title="Set this line as the starting point for Sync"
+                  >
+                    {isSyncTarget ? 'Target' : 'Sync Here'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetLyrics(project.lyrics.filter((l) => l.id !== ln.id))}
+                    className="text-zinc-500 hover:text-red-400"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

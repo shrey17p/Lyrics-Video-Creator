@@ -28,6 +28,7 @@ interface PreviewStageProps {
   syncIndex: number;
   onStampSyncLine: () => void;
   onUndoSyncLine: () => void;
+  onSkipSyncLine: () => void;
 }
 
 export const PreviewStage: React.FC<PreviewStageProps> = ({
@@ -42,6 +43,7 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
   syncIndex,
   onStampSyncLine,
   onUndoSyncLine,
+  onSkipSyncLine,
 }) => {
   const canvas2dRef = useRef<HTMLCanvasElement | null>(null);
   const bgVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -203,13 +205,26 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
                   e.stopPropagation();
                   onStampSyncLine();
                 }}
-                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs flex items-center gap-2 shadow-md shadow-amber-500/20 transition truncate max-w-[380px]"
+                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs flex items-center gap-2 shadow-md shadow-amber-500/20 transition truncate max-w-[340px]"
                 title="Click here (or press S) as the song plays to sync the next lyric line!"
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">
                   Sync #{syncIndex + 1}: {nextLine?.text || 'Done'}
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onSkipSyncLine();
+                }}
+                disabled={syncIndex >= project.lyrics.length - 1}
+                className="px-2 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 text-[11px] text-zinc-200 transition"
+                title="Skip to next line without stamping"
+              >
+                Next →
               </button>
             </div>
           )}
