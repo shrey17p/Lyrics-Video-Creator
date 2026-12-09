@@ -60,9 +60,37 @@ export const DEFAULT_SETTINGS: CustomizationSettings = {
   showSubscribeLike: false,
   youtubeCorner: 'top-left',
 
+  audioEffect: 'none',
+  audioSpeed: 1.0,
+  audioBassBoost: 0,
+  audioReverb: 0,
+  audioPanSpeed: 0,
+  audioLowPass: 20000,
+
   vignette: 0.35,
   filmGrain: 0.1,
   audioReactiveBg: true,
+};
+
+export const AUDIO_FX_PRESETS: Record<
+  CustomizationSettings['audioEffect'],
+  {
+    label: string;
+    audioSpeed: number;
+    audioBassBoost: number;
+    audioReverb: number;
+    audioPanSpeed: number;
+    audioLowPass: number;
+  }
+> = {
+  none: { label: 'Original (No FX)', audioSpeed: 1.0, audioBassBoost: 0, audioReverb: 0, audioPanSpeed: 0, audioLowPass: 20000 },
+  '8d-audio': { label: '8D Audio (360° Auto-Pan + Hall)', audioSpeed: 1.0, audioBassBoost: 3, audioReverb: 0.42, audioPanSpeed: 0.22, audioLowPass: 18000 },
+  '3d-audio': { label: '3D Spatial Audio (Wide + Room)', audioSpeed: 1.0, audioBassBoost: 2, audioReverb: 0.28, audioPanSpeed: 0.12, audioLowPass: 19000 },
+  'bass-boost': { label: 'Bass Boost (+10dB Sub)', audioSpeed: 1.0, audioBassBoost: 10, audioReverb: 0.08, audioPanSpeed: 0, audioLowPass: 20000 },
+  nightcore: { label: 'Nightcore (Fast + High Pitch)', audioSpeed: 1.22, audioBassBoost: 2, audioReverb: 0.1, audioPanSpeed: 0, audioLowPass: 20000 },
+  lofi: { label: 'Lo-Fi Chill (Warm + Slow)', audioSpeed: 0.9, audioBassBoost: 4, audioReverb: 0.25, audioPanSpeed: 0, audioLowPass: 2600 },
+  'slowed-reverb': { label: 'Slowed + Reverb', audioSpeed: 0.84, audioBassBoost: 3, audioReverb: 0.6, audioPanSpeed: 0, audioLowPass: 14000 },
+  reverb: { label: 'Concert Hall Reverb', audioSpeed: 1.0, audioBassBoost: 0, audioReverb: 0.58, audioPanSpeed: 0, audioLowPass: 18500 },
 };
 
 export const FONT_OPTIONS = [

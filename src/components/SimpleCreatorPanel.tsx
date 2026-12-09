@@ -13,7 +13,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { CustomizationSettings, LyricLine, ProjectData } from '../types';
-import { FONT_OPTIONS } from '../templates';
+import { AUDIO_FX_PRESETS, FONT_OPTIONS } from '../templates';
 import { formatTimecode, parseAutoLyrics, splitPlainLyrics } from '../utils/lyricsParser';
 import { isLocalServerAvailable } from '../utils/storageClient';
 
@@ -514,7 +514,89 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
         </div>
       </section>
 
-      {/* 4. YOUTUBE CHANNEL & SUBSCRIBE OVERLAY */}
+      {/* 4. AUDIO EFFECTS (8D, 3D, BASS BOOST, NIGHTCORE, LO-FI, REVERB) */}
+      <section className="p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/50 space-y-2.5 text-xs">
+        <div className="flex items-center justify-between font-semibold text-zinc-100">
+          <span>Audio Effects</span>
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300">Live + MP4</span>
+        </div>
+
+        <select
+          value={project.settings.audioEffect || 'none'}
+          onChange={(e) => {
+            const key = e.target.value as CustomizationSettings['audioEffect'];
+            const preset = AUDIO_FX_PRESETS[key];
+            onUpdateSettings({
+              audioEffect: key,
+              audioSpeed: preset.audioSpeed,
+              audioBassBoost: preset.audioBassBoost,
+              audioReverb: preset.audioReverb,
+              audioPanSpeed: preset.audioPanSpeed,
+              audioLowPass: preset.audioLowPass,
+            });
+          }}
+          className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-zinc-100"
+        >
+          {Object.entries(AUDIO_FX_PRESETS).map(([key, p]) => (
+            <option key={key} value={key}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-0.5">
+            <span className="text-[10px] text-zinc-400">Speed/Pitch ({(project.settings.audioSpeed || 1).toFixed(2)}x)</span>
+            <input
+              type="range"
+              min={0.75}
+              max={1.35}
+              step={0.02}
+              value={project.settings.audioSpeed || 1}
+              onChange={(e) => onUpdateSettings({ audioSpeed: Number(e.target.value) })}
+              className="w-full"
+            />
+          </label>
+          <label className="space-y-0.5">
+            <span className="text-[10px] text-zinc-400">Bass Boost (+{project.settings.audioBassBoost || 0}dB)</span>
+            <input
+              type="range"
+              min={0}
+              max={15}
+              step={1}
+              value={project.settings.audioBassBoost || 0}
+              onChange={(e) => onUpdateSettings({ audioBassBoost: Number(e.target.value) })}
+              className="w-full"
+            />
+          </label>
+          <label className="space-y-0.5">
+            <span className="text-[10px] text-zinc-400">Reverb ({Math.round((project.settings.audioReverb || 0) * 100)}%)</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={project.settings.audioReverb || 0}
+              onChange={(e) => onUpdateSettings({ audioReverb: Number(e.target.value) })}
+              className="w-full"
+            />
+          </label>
+          <label className="space-y-0.5">
+            <span className="text-[10px] text-zinc-400">8D/3D Pan ({(project.settings.audioPanSpeed || 0).toFixed(2)}Hz)</span>
+            <input
+              type="range"
+              min={0}
+              max={0.8}
+              step={0.02}
+              value={project.settings.audioPanSpeed || 0}
+              onChange={(e) => onUpdateSettings({ audioPanSpeed: Number(e.target.value) })}
+              className="w-full"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* 5. YOUTUBE CHANNEL & SUBSCRIBE OVERLAY */}
       <section className="p-3.5 rounded-xl border border-zinc-800 bg-zinc-900/50 space-y-2.5 text-xs">
         <div className="flex items-center justify-between font-semibold text-zinc-100">
           <span>YouTube Channel & CTA</span>

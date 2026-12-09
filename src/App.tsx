@@ -151,9 +151,22 @@ export function App() {
     return () => cancelAnimationFrame(raf);
   }, [isPlaying, project?.audio, project?.audioDuration]);
 
+  useEffect(() => {
+    if (!project) return;
+    sharedAudioAnalyzer.applyAudioFx(audioRef.current, project.settings);
+  }, [
+    project?.settings.audioEffect,
+    project?.settings.audioSpeed,
+    project?.settings.audioBassBoost,
+    project?.settings.audioReverb,
+    project?.settings.audioPanSpeed,
+    project?.settings.audioLowPass,
+  ]);
+
   const handleTogglePlay = useCallback(async () => {
     if (audioRef.current && project?.audio) {
       sharedAudioAnalyzer.attachAudioElement(audioRef.current);
+      sharedAudioAnalyzer.applyAudioFx(audioRef.current, project.settings);
       await sharedAudioAnalyzer.resumeContext();
       if (isPlaying) {
         audioRef.current.pause();
@@ -165,7 +178,7 @@ export function App() {
     } else {
       setIsPlaying((p) => !p);
     }
-  }, [isPlaying, project?.audio]);
+  }, [isPlaying, project?.audio, project?.settings]);
 
   const handleSeek = useCallback(
     (t: number) => {

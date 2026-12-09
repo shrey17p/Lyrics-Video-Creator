@@ -103,6 +103,14 @@ export interface CustomizationSettings {
   showSubscribeLike: boolean;
   youtubeCorner: 'top-left' | 'top-right' | 'bottom-left';
 
+  // Audio Effects (8D, 3D, Bass Boost, Nightcore, Lo-Fi, Reverb)
+  audioEffect: 'none' | '8d-audio' | '3d-audio' | 'bass-boost' | 'nightcore' | 'lofi' | 'slowed-reverb' | 'reverb';
+  audioSpeed: number; // 0.7 to 1.35
+  audioBassBoost: number; // 0 to 15 dB
+  audioReverb: number; // 0 to 1
+  audioPanSpeed: number; // 0 to 1.0 Hz (0 = off)
+  audioLowPass: number; // 1500 to 20000 Hz
+
   // Global FX
   vignette: number; // 0 to 1
   filmGrain: number; // 0 to 1

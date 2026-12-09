@@ -89,9 +89,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       const args = ['-framerate', String(project.fps), '-i', 'f_%06d.jpg'];
 
       if (project.audio) {
-        const audioBlob = await getStoredMediaBlob(project.audio);
+        const audioBlob = sharedAudioAnalyzer.hasActiveAudioFx(project.settings)
+          ? await sharedAudioAnalyzer.renderProcessedWavBlob(project.settings)
+          : await getStoredMediaBlob(project.audio);
         if (audioBlob) {
-          const ext = project.audio.name.toLowerCase().endsWith('.wav') ? 'wav' : 'mp3';
+          const isProcessedWav = sharedAudioAnalyzer.hasActiveAudioFx(project.settings);
+          const ext = isProcessedWav ? 'wav' : project.audio.name.toLowerCase().endsWith('.wav') ? 'wav' : 'mp3';
           await ffmpeg.writeFile(`audio.${ext}`, await fetchFile(audioBlob));
           args.push('-i', `audio.${ext}`, '-c:a', 'aac', '-b:a', '256k', '-shortest');
         }
@@ -131,6 +134,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!hasServer) {
       await renderInBrowserWasm();
       return;
+    }
+
+    // If Audio FX are active in local server mode, pre-render processed WAV and upload once
+    let exportAudioFilename = project.audio?.filename || null;
+    if (project.audio && sharedAudioAnalyzer.hasActiveAudioFx(project.settings)) {
+      setFrameInfo('Applying Audio FX (8D/3D/Bass/Reverb)...');
+      const fxBlob = await sharedAudioAnalyzer.renderProcessedWavBlob(project.settings);
+      if (fxBlob) {
+        const form = new FormData();
+        form.append('files', new File([fxBlob], `fx_${Date.now()}.wav`, { type: 'audio/wav' }));
+        const upRes = await fetch(`/api/projects/${project.id}/media`, { method: 'POST', body: form });
+        if (upRes.ok) {
+          const upData = await upRes.json();
+          if (upData.files?.[0]?.filename) exportAudioFilename = upData.files[0].filename;
+        }
+      }
     }
 
     const activeTemplate = VIDEO_TEMPLATES.find((t) => t.id === project.templateId) || VIDEO_TEMPLATES[0];
@@ -219,7 +238,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             height: dims.height,
             fps: project.fps,
             totalFrames,
-            audioFilename: project.audio?.filename || null,
+            audioFilename: exportAudioFilename,
             outputFilename,
           })
         );
