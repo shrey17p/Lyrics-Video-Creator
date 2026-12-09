@@ -14,6 +14,7 @@ import { ImageCache } from './engine/canvas2dRenderer';
 import {
   createProject,
   importFromYouTube,
+  importYouTubeBgClip,
   loadProject,
   saveImageFromUrl,
   saveMediaFile,
@@ -328,6 +329,12 @@ export function App() {
     }));
   };
 
+  const handleImportYouTubeBg = async (url: string, startSec: number, durationSec: number, boomerang: boolean) => {
+    if (!project) return;
+    const videoAsset = await importYouTubeBgClip(project.id, url, startSec, durationSec, boomerang);
+    updateProject((prev) => ({ ...prev, backgroundVideo: videoAsset }));
+  };
+
   const handleCreateProject = async (name = 'My Lyric Video') => {
     const created = await createProject(createInitialProjectPayload(name));
     setProject(created);
@@ -489,6 +496,8 @@ export function App() {
           onRemoveCoverImage={() => updateProject((p) => ({ ...p, albumCoverImageId: null }))}
           onRemoveBannerImage={() => updateProject((p) => ({ ...p, activeBackgroundImageId: null }))}
           onImportYouTube={handleImportYouTube}
+          onImportYouTubeBg={handleImportYouTubeBg}
+          onRemoveBgVideo={() => updateProject((p) => ({ ...p, backgroundVideo: null }))}
           onUploadChannelLogo={handleUploadChannelLogo}
           onUseChannelLogoUrl={handleUseChannelLogoUrl}
           onRemoveChannelLogo={() => updateProject((p) => ({ ...p, channelLogoImageId: null }))}

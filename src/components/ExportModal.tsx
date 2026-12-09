@@ -49,6 +49,33 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const duration = clipEnd - clipStart;
   const totalFrames = Math.max(1, Math.ceil(duration * project.fps));
 
+  const loadExportBgVideo = async (): Promise<HTMLVideoElement | null> => {
+    if (!project.backgroundVideo?.url) return null;
+    return new Promise((resolve) => {
+      const vid = document.createElement('video');
+      vid.src = project.backgroundVideo!.url;
+      vid.muted = true;
+      vid.crossOrigin = 'anonymous';
+      vid.preload = 'auto';
+      vid.onloadeddata = () => resolve(vid);
+      vid.onerror = () => resolve(null);
+    });
+  };
+
+  const seekVideoToTime = async (vid: HTMLVideoElement | null, t: number) => {
+    if (!vid || !vid.duration || Number.isNaN(vid.duration)) return;
+    const target = t % vid.duration;
+    if (Math.abs(vid.currentTime - target) < 0.01) return;
+    await new Promise<void>((resolve) => {
+      const onSeeked = () => {
+        vid.removeEventListener('seeked', onSeeked);
+        resolve();
+      };
+      vid.addEventListener('seeked', onSeeked);
+      vid.currentTime = target;
+    });
+  };
+
   const renderInBrowserWasm = async () => {
     setFrameInfo('Loading browser FFmpeg engine (first time may take ~10s)...');
     const ffmpeg = new FFmpeg();
@@ -66,6 +93,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
     const threeRenderer = is3D ? new Three3DRenderer(offCanvas) : null;
     const ctx2d = !is3D ? offCanvas.getContext('2d')! : null;
+    const bgVideoEl = await loadExportBgVideo();
 
     try {
       for (let f = 0; f < totalFrames; f++) {
@@ -75,11 +103,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           return;
         }
         const t = clipStart + f / project.fps;
+        await seekVideoToTime(bgVideoEl, t);
         const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(t, project.settings.visualizerReactivity);
         if (is3D && threeRenderer) {
           threeRenderer.render(dims.width, dims.height, t, project, audioFrame);
         } else if (ctx2d) {
-          render2DFrame(ctx2d, dims.width, dims.height, t, project, audioFrame, imageCache);
+          render2DFrame(ctx2d, dims.width, dims.height, t, project, audioFrame, imageCache, bgVideoEl);
         }
 
         const blob = await new Promise<Blob>((res) => offCanvas.toBlob((b) => res(b!), 'image/jpeg', 0.9));
@@ -173,6 +202,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       threeRenderer = new Three3DRenderer(offCanvas);
     }
     const ctx2d = !is3D ? offCanvas.getContext('2d')! : null;
+    const bgVideoEl = await loadExportBgVideo();
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${proto}//${window.location.host}/ws/render`);
@@ -264,12 +294,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
 
           const t = clipStart + f / project.fps;
+          await seekVideoToTime(bgVideoEl, t);
           const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(t, project.settings.visualizerReactivity);
 
           if (is3D && threeRenderer) {
             threeRenderer.render(dims.width, dims.height, t, project, audioFrame);
           } else if (ctx2d) {
-            render2DFrame(ctx2d, dims.width, dims.height, t, project, audioFrame, imageCache);
+            render2DFrame(ctx2d, dims.width, dims.height, t, project, audioFrame, imageCache, bgVideoEl);
           }
 
           const blob = await new Promise<Blob>((res) =>

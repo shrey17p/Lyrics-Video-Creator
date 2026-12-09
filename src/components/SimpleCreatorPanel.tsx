@@ -28,6 +28,8 @@ interface SimpleCreatorPanelProps {
   onRemoveCoverImage: () => void;
   onRemoveBannerImage: () => void;
   onImportYouTube: (url: string) => Promise<void>;
+  onImportYouTubeBg: (url: string, startSec: number, durationSec: number, boomerang: boolean) => Promise<void>;
+  onRemoveBgVideo: () => void;
   onUploadChannelLogo: (file: File) => void;
   onUseChannelLogoUrl: (url: string) => Promise<void>;
   onRemoveChannelLogo: () => void;
@@ -49,6 +51,8 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
   onRemoveCoverImage,
   onRemoveBannerImage,
   onImportYouTube,
+  onImportYouTubeBg,
+  onRemoveBgVideo,
   onUploadChannelLogo,
   onUseChannelLogoUrl,
   onRemoveChannelLogo,
@@ -71,6 +75,12 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState('');
   const [logoBusy, setLogoBusy] = useState(false);
+  const [ytBgUrl, setYtBgUrl] = useState('');
+  const [ytBgStart, setYtBgStart] = useState(10);
+  const [ytBgDur, setYtBgDur] = useState(5);
+  const [ytBgBoomerang, setYtBgBoomerang] = useState(true);
+  const [ytBgBusy, setYtBgBusy] = useState(false);
+  const [ytBgMsg, setYtBgMsg] = useState<string | null>(null);
   const [hasLocalServer, setHasLocalServer] = useState(false);
 
   useEffect(() => {
@@ -306,6 +316,90 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
           </div>
           {bannerMsg && <div className="text-[10px] text-zinc-400">{bannerMsg}</div>}
         </div>
+
+        {/* YouTube Looping Background Video / GIF Clip (Local Mode) */}
+        {hasLocalServer && (
+          <div className="p-2.5 rounded-lg bg-zinc-950/70 border border-zinc-800 space-y-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-medium text-zinc-200 flex items-center gap-1.5">
+                <Youtube className="w-3.5 h-3.5 text-sky-400" />
+                Looping BG Video Clip (YouTube)
+              </span>
+              {project.backgroundVideo && (
+                <button
+                  type="button"
+                  onClick={onRemoveBgVideo}
+                  className="text-red-400 hover:text-red-300 text-[10px]"
+                >
+                  Remove Loop BG
+                </button>
+              )}
+            </div>
+            <div className="flex gap-1.5">
+              <input
+                value={ytBgUrl}
+                onChange={(e) => setYtBgUrl(e.target.value)}
+                placeholder="Paste YouTube video link..."
+                className="flex-1 rounded bg-zinc-900 border border-zinc-800 px-2 py-1 text-[11px] text-zinc-100 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={ytBgBusy || !ytBgUrl.trim()}
+                onClick={async () => {
+                  setYtBgBusy(true);
+                  setYtBgMsg(null);
+                  try {
+                    await onImportYouTubeBg(ytBgUrl.trim(), ytBgStart, ytBgDur, ytBgBoomerang);
+                    setYtBgUrl('');
+                    setYtBgMsg('Looping BG video ready!');
+                  } catch (err) {
+                    setYtBgMsg((err as Error).message);
+                  } finally {
+                    setYtBgBusy(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-[11px] font-medium text-white shrink-0 flex items-center gap-1"
+              >
+                {ytBgBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Get Loop'}
+              </button>
+            </div>
+            <div className="flex items-center gap-2 text-[10px] text-zinc-400">
+              <label className="flex items-center gap-1">
+                Start(s):
+                <input
+                  type="number"
+                  min={0}
+                  value={ytBgStart}
+                  onChange={(e) => setYtBgStart(Math.max(0, Number(e.target.value)))}
+                  className="w-11 bg-zinc-900 border border-zinc-800 rounded px-1 py-0.5 text-zinc-200"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                Len(s):
+                <input
+                  type="number"
+                  min={2}
+                  max={12}
+                  value={ytBgDur}
+                  onChange={(e) => setYtBgDur(Math.max(2, Math.min(12, Number(e.target.value))))}
+                  className="w-10 bg-zinc-900 border border-zinc-800 rounded px-1 py-0.5 text-zinc-200"
+                />
+              </label>
+              <label className="flex items-center gap-1 ml-auto cursor-pointer text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={ytBgBoomerang}
+                  onChange={(e) => setYtBgBoomerang(e.target.checked)}
+                />
+                Boomerang
+              </label>
+            </div>
+            {project.backgroundVideo && (
+              <div className="text-[10px] text-emerald-400 truncate">Active: {project.backgroundVideo.name}</div>
+            )}
+            {ytBgMsg && <div className="text-[10px] text-zinc-400">{ytBgMsg}</div>}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2">
           <input

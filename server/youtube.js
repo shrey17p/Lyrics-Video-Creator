@@ -236,4 +236,112 @@ export function setupYouTubeAndUrlRoutes(app) {
       res.status(500).json({ error: `YouTube import failed: ${err.message}` });
     }
   });
+
+  // Download a short looping background clip (GIF-style loop / boomerang) from YouTube
+  app.post('/api/projects/:id/import-youtube-bg', async (req, res) => {
+    const { url, startSec = 10, durationSec = 5, boomerang = true } = req.body || {};
+    if (!url || !/(youtube\.com|youtu\.be)/i.test(url)) {
+      return res.status(400).json({ error: 'Please paste a valid YouTube link.' });
+    }
+
+    const ytCmd = findYtDlpCommand();
+    if (!ytCmd) {
+      return res.status(400).json({
+        error: 'yt-dlp is not installed on this computer.',
+      });
+    }
+
+    const cleanUrl = normalizeSingleYouTubeUrl(url);
+    const mediaDir = path.join(PROJECTS_ROOT, req.params.id, 'media');
+    fs.mkdirSync(mediaDir, { recursive: true });
+    const stamp = Date.now();
+    const rawPath = path.join(mediaDir, `yt_bg_raw_${stamp}.mp4`);
+    const outFilename = `bg_loop_${stamp}.mp4`;
+    const outPath = path.join(mediaDir, outFilename);
+
+    const safeStart = Math.max(0, Number(startSec) || 0);
+    const safeDur = Math.max(2, Math.min(12, Number(durationSec) || 5));
+
+    const dlArgs = [
+      '--no-playlist',
+      '--no-check-certificates',
+      '--js-runtimes',
+      'node',
+      '-f',
+      'bestvideo[height<=720][ext=mp4]/best[height<=720][ext=mp4]/best[height<=720]',
+      '--download-sections',
+      `*${safeStart}-${safeStart + safeDur}`,
+      '--force-keyframes-at-cuts',
+      '-o',
+      rawPath,
+      cleanUrl,
+    ];
+    if (ffmpegPath && fs.existsSync(ffmpegPath)) {
+      dlArgs.push('--ffmpeg-location', path.dirname(ffmpegPath));
+    }
+
+    try {
+      let stderrLog = '';
+      await new Promise((resolve, reject) => {
+        const proc = spawn(ytCmd.bin, [...ytCmd.prefixArgs, ...dlArgs]);
+        proc.stderr.on('data', (d) => (stderrLog += d.toString()));
+        proc.on('close', (code) => {
+          if (code === 0 && fs.existsSync(rawPath)) resolve();
+          else reject(new Error(stderrLog.slice(-400) || `yt-dlp exited with code ${code}`));
+        });
+        proc.on('error', reject);
+      });
+
+      const ffBin = ffmpegPath && fs.existsSync(ffmpegPath) ? ffmpegPath : 'ffmpeg';
+      const ffArgs = ['-y', '-i', rawPath, '-an'];
+      if (boomerang) {
+        ffArgs.push(
+          '-filter_complex',
+          '[0:v]scale=1280:-2,fps=24,split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1:a=0[v]',
+          '-map',
+          '[v]'
+        );
+      } else {
+        ffArgs.push('-vf', 'scale=1280:-2,fps=24');
+      }
+      // -g 1 creates all-intra keyframes for instant deterministic seeking in preview & MP4 export
+      ffArgs.push('-c:v', 'libx264', '-preset', 'veryfast', '-g', '1', '-pix_fmt', 'yuv420p', outPath);
+
+      await new Promise((resolve, reject) => {
+        const proc = spawn(ffBin, ffArgs);
+        let ffErr = '';
+        proc.stderr.on('data', (d) => (ffErr += d.toString()));
+        proc.on('close', (code) => {
+          if (code === 0 && fs.existsSync(outPath)) resolve();
+          else reject(new Error(ffErr.slice(-300) || `FFmpeg exited ${code}`));
+        });
+        proc.on('error', reject);
+      });
+
+      try {
+        fs.unlinkSync(rawPath);
+      } catch {
+        // ignore
+      }
+
+      const stat = fs.statSync(outPath);
+      res.json({
+        video: {
+          id: uuidv4().slice(0, 8),
+          name: `Loop Clip (${safeDur}s${boomerang ? ' Boomerang' : ''})`,
+          filename: outFilename,
+          size: stat.size,
+          mimetype: 'video/mp4',
+          url: `/projects-media/${req.params.id}/media/${outFilename}`,
+        },
+      });
+    } catch (err) {
+      if (fs.existsSync(rawPath)) {
+        try {
+          fs.unlinkSync(rawPath);
+        } catch {}
+      }
+      res.status(500).json({ error: `YouTube BG clip failed: ${err.message}` });
+    }
+  });
 }

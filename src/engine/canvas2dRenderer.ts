@@ -23,6 +23,28 @@ function easeInOutQuart(t: number) {
   return x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x + 2, 4) / 2;
 }
 
+function drawCoverMedia(
+  ctx: CanvasRenderingContext2D,
+  media: HTMLImageElement | HTMLVideoElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  scale = 1,
+  offsetX = 0,
+  offsetY = 0
+) {
+  const iw = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth || media.width;
+  const ih = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight || media.height;
+  if (!iw || !ih) return;
+  const ratio = Math.max(w / iw, h / ih) * scale;
+  const nw = iw * ratio;
+  const nh = ih * ratio;
+  const nx = x + (w - nw) * 0.5 + offsetX;
+  const ny = y + (h - nh) * 0.5 + offsetY;
+  ctx.drawImage(media, nx, ny, nw, nh);
+}
+
 function drawCoverImage(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -34,15 +56,7 @@ function drawCoverImage(
   offsetX = 0,
   offsetY = 0
 ) {
-  const iw = img.naturalWidth || img.width;
-  const ih = img.naturalHeight || img.height;
-  if (!iw || !ih) return;
-  const ratio = Math.max(w / iw, h / ih) * scale;
-  const nw = iw * ratio;
-  const nh = ih * ratio;
-  const nx = x + (w - nw) * 0.5 + offsetX;
-  const ny = y + (h - nh) * 0.5 + offsetY;
-  ctx.drawImage(img, nx, ny, nw, nh);
+  drawCoverMedia(ctx, img, x, y, w, h, scale, offsetX, offsetY);
 }
 
 function findActiveLyric(lyrics: LyricLine[], t: number) {
@@ -92,7 +106,8 @@ function drawBackground(
   t: number,
   project: ProjectData,
   audio: AudioAnalysisFrame,
-  imageCache: ImageCache
+  imageCache: ImageCache,
+  bgVideo?: HTMLVideoElement | null
 ) {
   const s = project.settings;
   const tid = project.templateId;
@@ -132,8 +147,11 @@ function drawBackground(
     ctx.fillRect(0, 0, w, h);
   }
 
-  // Draw Banner / Background Image if uploaded
-  if (bgImg) {
+  const bgMedia: HTMLImageElement | HTMLVideoElement | undefined =
+    bgVideo && bgVideo.readyState >= 2 ? bgVideo : bgImg;
+
+  // Draw Banner / Background Video or Image if uploaded
+  if (bgMedia) {
     ctx.save();
     const blurAmt =
       tid === 'blurred-background' || tid === 'apple-scroll'
@@ -157,7 +175,7 @@ function drawBackground(
       imgScale = 1.04 + audio.bass * 0.045;
     }
 
-    drawCoverImage(ctx, bgImg, 0, 0, w, h, imgScale, ox, oy);
+    drawCoverMedia(ctx, bgMedia, 0, 0, w, h, imgScale, ox, oy);
     ctx.restore();
 
     const dim = tid.startsWith('kinetic-') ? Math.max(0.55, s.backgroundDim) : s.backgroundDim;
@@ -2139,7 +2157,8 @@ export function render2DFrame(
   t: number,
   project: ProjectData,
   audio: AudioAnalysisFrame,
-  imageCache: ImageCache
+  imageCache: ImageCache,
+  bgVideo?: HTMLVideoElement | null
 ) {
   ctx.clearRect(0, 0, w, h);
 
@@ -2155,7 +2174,7 @@ export function render2DFrame(
     return;
   }
 
-  drawBackground(ctx, w, h, t, project, audio, imageCache);
+  drawBackground(ctx, w, h, t, project, audio, imageCache, bgVideo);
 
   if (tid === 'misty-album') {
     renderMistyAlbum(ctx, w, h, t, project, audio, imageCache, activeLine);

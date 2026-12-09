@@ -337,3 +337,25 @@ export async function importFromYouTube(
     lyrics: data.lyrics || [],
   };
 }
+
+export async function importYouTubeBgClip(
+  projectId: string,
+  youtubeUrl: string,
+  startSec: number,
+  durationSec: number,
+  boomerang: boolean
+): Promise<MediaAsset> {
+  if (!(await isLocalServerAvailable())) {
+    throw new Error('YouTube background video clip requires running locally (npm run dev).');
+  }
+  const res = await fetch(`/api/projects/${projectId}/import-youtube-bg`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: youtubeUrl, startSec, durationSec, boomerang }),
+  });
+  const text = await res.text();
+  if (!text) throw new Error('Restart "npm run dev" to enable YouTube BG video clip import.');
+  const data = JSON.parse(text);
+  if (!res.ok) throw new Error(data.error || 'YouTube BG clip failed');
+  return data.video;
+}

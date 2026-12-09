@@ -44,6 +44,7 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
   onUndoSyncLine,
 }) => {
   const canvas2dRef = useRef<HTMLCanvasElement | null>(null);
+  const bgVideoRef = useRef<HTMLVideoElement | null>(null);
   const [muted, setMuted] = useState(false);
   const latestTimeRef = useRef(currentTime);
   const latestProjectRef = useRef(project);
@@ -58,6 +59,12 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
   const nextLine = project.lyrics[Math.min(syncIndex, Math.max(0, project.lyrics.length - 1))];
 
   useEffect(() => {
+    const vid = bgVideoRef.current;
+    if (!vid || !project.backgroundVideo?.url) return;
+    vid.play().catch(() => {});
+  }, [project.backgroundVideo?.url]);
+
+  useEffect(() => {
     let rafId = 0;
     const renderFrame = () => {
       const t = latestTimeRef.current;
@@ -69,10 +76,10 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
       if (canvas2dRef.current) {
         const ctx = canvas2dRef.current.getContext('2d');
         if (ctx) {
-          render2DFrame(ctx, previewW, previewH, t, proj, audioFrame, imageCache);
+          render2DFrame(ctx, previewW, previewH, t, proj, audioFrame, imageCache, bgVideoRef.current);
         }
       }
-      if (isPlaying) {
+      if (isPlaying || Boolean(proj.backgroundVideo?.url)) {
         rafId = requestAnimationFrame(renderFrame);
       }
     };
@@ -115,6 +122,18 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
           }}
         >
           <canvas ref={canvas2dRef} width={previewW} height={previewH} className="w-full h-full object-contain block" />
+          {project.backgroundVideo?.url && (
+            <video
+              ref={bgVideoRef}
+              src={project.backgroundVideo.url}
+              loop
+              muted
+              autoPlay
+              playsInline
+              crossOrigin="anonymous"
+              className="hidden"
+            />
+          )}
         </div>
       </div>
 

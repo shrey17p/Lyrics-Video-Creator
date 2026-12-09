@@ -154,6 +154,7 @@ export interface ProjectData {
   activeBackgroundImageId: string | null;
   albumCoverImageId: string | null;
   channelLogoImageId?: string | null;
+  backgroundVideo?: MediaAsset | null;
   lyrics: LyricLine[];
   timelineItems: TimelineItem[];
   settings: CustomizationSettings;
