@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Disc3, FolderOpen, Save, Download, Check, ArrowLeft } from 'lucide-react';
+import { Disc3, FolderOpen, Save, Download, Check, ArrowLeft, Smartphone } from 'lucide-react';
 import {
   AspectRatio,
   CustomizationSettings,
@@ -25,6 +25,7 @@ import { ProjectsDashboard } from './components/ProjectsDashboard';
 import { SimpleCreatorPanel } from './components/SimpleCreatorPanel';
 import { PreviewStage } from './components/PreviewStage';
 import { ExportModal } from './components/ExportModal';
+import { ReelModal } from './components/ReelModal';
 import { ProjectManagerModal } from './components/ProjectManagerModal';
 
 function createInitialProjectPayload(
@@ -62,6 +63,7 @@ export function App() {
   const [volume, setVolume] = useState(0.9);
   const [syncIndex, setSyncIndex] = useState(0);
   const [showExport, setShowExport] = useState(false);
+  const [showReel, setShowReel] = useState(false);
   const [showProjects, setShowProjects] = useState(false);
   const [saveBadge, setSaveBadge] = useState<'saved' | 'saving'>('saved');
 
@@ -481,8 +483,20 @@ export function App() {
           </select>
 
           <button
+            onClick={() => {
+              if (isPlaying && audioRef.current) audioRef.current.pause();
+              setIsPlaying(false);
+              setShowReel(true);
+            }}
+            className="ml-1 px-3.5 py-1.5 rounded-md bg-pink-600 hover:bg-pink-500 text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg shadow-pink-600/20 transition"
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            Reel Preview
+          </button>
+
+          <button
             onClick={() => setShowExport(true)}
-            className="ml-1 px-4 py-1.5 rounded-md bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg shadow-violet-600/20 transition"
+            className="px-4 py-1.5 rounded-md bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg shadow-violet-600/20 transition"
           >
             <Download className="w-3.5 h-3.5" />
             Export MP4
@@ -538,6 +552,15 @@ export function App() {
           onUndoSyncLine={() => setSyncIndex((i) => Math.max(0, i - 1))}
         />
       </div>
+
+      {showReel && (
+        <ReelModal
+          project={project}
+          initialTime={currentTime}
+          imageCache={imageCacheRef.current}
+          onClose={() => setShowReel(false)}
+        />
+      )}
 
       {showExport && (
         <ExportModal
