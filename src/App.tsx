@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Disc3, FolderOpen, Save, Download, Check } from 'lucide-react';
+import { Disc3, FolderOpen, Save, Download, Check, ArrowLeft } from 'lucide-react';
 import {
   AspectRatio,
   CustomizationSettings,
@@ -11,6 +11,14 @@ import { DEFAULT_SETTINGS } from './templates';
 import { distributeWordsEvenly } from './utils/lyricsParser';
 import { sharedAudioAnalyzer } from './utils/audioAnalyzer';
 import { ImageCache } from './engine/canvas2dRenderer';
+import {
+  createProject,
+  loadProject,
+  saveMediaFile,
+  saveProject,
+} from './utils/storageClient';
+import { LandingPage } from './components/LandingPage';
+import { ProjectsDashboard } from './components/ProjectsDashboard';
 import { SimpleCreatorPanel } from './components/SimpleCreatorPanel';
 import { PreviewStage } from './components/PreviewStage';
 import { ExportModal } from './components/ExportModal';
@@ -44,6 +52,7 @@ function createInitialProjectPayload(
 }
 
 export function App() {
+  const [view, setView] = useState<'landing' | 'dashboard' | 'studio'>('landing');
   const [project, setProject] = useState<ProjectData | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -56,39 +65,6 @@ export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const imageCacheRef = useRef<ImageCache>(new Map());
   const saveTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const listRes = await fetch('/api/projects');
-        const list = listRes.ok ? await listRes.json() : [];
-        if (list.length > 0) {
-          const pRes = await fetch(`/api/projects/${list[0].id}`);
-          if (pRes.ok) {
-            const loaded = await pRes.json();
-            setProject({
-              ...loaded,
-              templateId: 'apple-scroll',
-              settings: {
-                ...DEFAULT_SETTINGS,
-                ...loaded.settings,
-                visualizerEnabled: true,
-              },
-            });
-            return;
-          }
-        }
-        const createRes = await fetch('/api/projects', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(createInitialProjectPayload()),
-        });
-        if (createRes.ok) setProject(await createRes.json());
-      } catch (err) {
-        console.error('Failed to connect to local server:', err);
-      }
-    })();
-  }, []);
 
   useEffect(() => {
     if (!project) return;
@@ -121,16 +97,11 @@ export function App() {
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(async () => {
       try {
-        await fetch(`/api/projects/${nextProj.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(nextProj),
-        });
-        setSaveBadge('saved');
-      } catch {
+        await saveProject(nextProj);
+      } finally {
         setSaveBadge('saved');
       }
-    }, 450);
+    }, 400);
   }, []);
 
   const updateProject = useCallback(
@@ -230,6 +201,7 @@ export function App() {
   }, [project, syncIndex, currentTime, updateProject]);
 
   useEffect(() => {
+    if (view !== 'studio') return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -249,25 +221,17 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentTime, handleTogglePlay, handleSeek, handleStampSyncLine]);
-
-  const uploadSingleFile = async (file: File) => {
-    if (!project) return null;
-    const form = new FormData();
-    form.append('files', file);
-    const res = await fetch(`/api/projects/${project.id}/media`, { method: 'POST', body: form });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.files?.[0] || null;
-  };
+  }, [view, currentTime, handleTogglePlay, handleSeek, handleStampSyncLine]);
 
   const handleUploadAudio = async (file: File) => {
-    const asset = await uploadSingleFile(file);
+    if (!project) return;
+    const asset = await saveMediaFile(project.id, file);
     if (asset) updateProject((prev) => ({ ...prev, audio: asset }));
   };
 
   const handleUploadCoverImage = async (file: File) => {
-    const asset = await uploadSingleFile(file);
+    if (!project) return;
+    const asset = await saveMediaFile(project.id, file);
     if (asset) {
       updateProject((prev) => ({
         ...prev,
@@ -278,7 +242,8 @@ export function App() {
   };
 
   const handleUploadBannerImage = async (file: File) => {
-    const asset = await uploadSingleFile(file);
+    if (!project) return;
+    const asset = await saveMediaFile(project.id, file);
     if (asset) {
       updateProject((prev) => ({
         ...prev,
@@ -289,7 +254,8 @@ export function App() {
   };
 
   const handleUploadChannelLogo = async (file: File) => {
-    const asset = await uploadSingleFile(file);
+    if (!project) return;
+    const asset = await saveMediaFile(project.id, file);
     if (asset) {
       updateProject((prev) => ({
         ...prev,
@@ -299,37 +265,51 @@ export function App() {
     }
   };
 
-  const handleCreateProject = async (name: string) => {
-    const res = await fetch('/api/projects', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(createInitialProjectPayload(name)),
-    });
-    if (res.ok) {
-      setProject(await res.json());
-      setCurrentTime(0);
-      setIsPlaying(false);
-      setSyncIndex(0);
-      setShowProjects(false);
-    }
+  const handleCreateProject = async (name = 'My Lyric Video') => {
+    const created = await createProject(createInitialProjectPayload(name));
+    setProject(created);
+    setCurrentTime(0);
+    setIsPlaying(false);
+    setSyncIndex(0);
+    setShowProjects(false);
+    setView('studio');
   };
 
   const handleOpenProject = async (id: string) => {
-    const res = await fetch(`/api/projects/${id}`);
-    if (res.ok) {
-      const loaded = await res.json();
-      setProject({ ...loaded, templateId: 'apple-scroll' });
+    const loaded = await loadProject(id);
+    if (loaded) {
+      setProject({
+        ...loaded,
+        templateId: 'apple-scroll',
+        settings: {
+          ...DEFAULT_SETTINGS,
+          ...loaded.settings,
+          visualizerEnabled: loaded.settings?.visualizerEnabled ?? true,
+        },
+      });
       setCurrentTime(0);
       setIsPlaying(false);
       setSyncIndex(0);
+      setView('studio');
     }
   };
 
-  if (!project) {
+  if (view === 'landing') {
     return (
-      <div className="h-screen w-screen bg-[#0b0d12] flex items-center justify-center text-zinc-400 text-sm">
-        Connecting to local SonicLyric Studio server...
-      </div>
+      <LandingPage
+        onOpenDashboard={() => setView('dashboard')}
+        onCreateNew={() => handleCreateProject('My Lyric Video')}
+      />
+    );
+  }
+
+  if (view === 'dashboard' || !project) {
+    return (
+      <ProjectsDashboard
+        onBackHome={() => setView('landing')}
+        onOpenProject={handleOpenProject}
+        onCreateProject={handleCreateProject}
+      />
     );
   }
 
@@ -349,22 +329,36 @@ export function App() {
       {/* Clean Header */}
       <header className="h-12 px-4 border-b border-zinc-800 bg-[#0d0f15] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-600 flex items-center justify-center">
-              <Disc3 className="w-4 h-4 text-white" />
-            </div>
-            <span className="font-bold text-sm tracking-tight text-white">SonicLyric</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium">LOCAL</span>
-          </div>
+          <button
+            onClick={() => {
+              if (isPlaying && audioRef.current) audioRef.current.pause();
+              setIsPlaying(false);
+              setView('dashboard');
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 hover:text-white transition"
+            title="Back to Projects Dashboard"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Projects</span>
+          </button>
 
-          <div className="h-4 w-px bg-zinc-800" />
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-md bg-gradient-to-br from-violet-500 to-fuchsia-600 flex items-center justify-center">
+              <Disc3 className="w-3.5 h-3.5 text-white" />
+            </div>
+            <input
+              value={project.name}
+              onChange={(e) => updateProject((p) => ({ ...p, name: e.target.value }))}
+              className="bg-transparent font-semibold text-xs text-white focus:outline-none border-b border-transparent focus:border-violet-500 max-w-[160px]"
+            />
+          </div>
 
           <button
             onClick={() => setShowProjects(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-200 transition"
+            className="p-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300"
+            title="Switch Project"
           >
             <FolderOpen className="w-3.5 h-3.5 text-violet-400" />
-            <span className="max-w-[160px] truncate">{project.name}</span>
           </button>
 
           <span className="text-[11px] text-zinc-500 flex items-center gap-1">

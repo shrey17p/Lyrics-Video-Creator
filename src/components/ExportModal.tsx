@@ -1,10 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { X, Film, Download, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { FFmpeg } from '@ffmpeg/ffmpeg';
+import { fetchFile, toBlobURL } from '@ffmpeg/util';
 import { AspectRatio, ProjectData, ResolutionPreset } from '../types';
 import { VIDEO_TEMPLATES, getResolutionDimensions } from '../templates';
 import { ImageCache, render2DFrame } from '../engine/canvas2dRenderer';
 import { Three3DRenderer } from '../engine/three3dRenderer';
 import { sharedAudioAnalyzer } from '../utils/audioAnalyzer';
+import { getStoredMediaBlob, isLocalServerAvailable } from '../utils/storageClient';
 
 interface ExportModalProps {
   project: ProjectData;
@@ -38,6 +41,85 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   );
   const totalFrames = Math.max(1, Math.ceil(duration * project.fps));
 
+  const renderInBrowserWasm = async () => {
+    setFrameInfo('Loading browser FFmpeg engine (first time may take ~10s)...');
+    const ffmpeg = new FFmpeg();
+    const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
+    await ffmpeg.load({
+      coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
+      wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
+    });
+
+    const activeTemplate = VIDEO_TEMPLATES.find((t) => t.id === project.templateId) || VIDEO_TEMPLATES[0];
+    const is3D = activeTemplate.engine === '3d';
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = dims.width;
+    offCanvas.height = dims.height;
+
+    const threeRenderer = is3D ? new Three3DRenderer(offCanvas) : null;
+    const ctx2d = !is3D ? offCanvas.getContext('2d')! : null;
+
+    try {
+      for (let f = 0; f < totalFrames; f++) {
+        if (cancelFlagRef.current) {
+          threeRenderer?.dispose();
+          setStatus('idle');
+          return;
+        }
+        const t = f / project.fps;
+        const audioFrame = sharedAudioAnalyzer.getDeterministicFrame(t, project.settings.visualizerReactivity);
+        if (is3D && threeRenderer) {
+          threeRenderer.render(dims.width, dims.height, t, project, audioFrame);
+        } else if (ctx2d) {
+          render2DFrame(ctx2d, dims.width, dims.height, t, project, audioFrame, imageCache);
+        }
+
+        const blob = await new Promise<Blob>((res) => offCanvas.toBlob((b) => res(b!), 'image/jpeg', 0.9));
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        const name = `f_${String(f).padStart(6, '0')}.jpg`;
+        await ffmpeg.writeFile(name, buf);
+
+        if (f % 3 === 0 || f === totalFrames - 1) {
+          setProgress(Math.min(75, Math.round(((f + 1) / totalFrames) * 75)));
+          setFrameInfo(`Rendering frame ${f + 1} / ${totalFrames}`);
+        }
+      }
+
+      setFrameInfo('Encoding MP4 in browser...');
+      const args = ['-framerate', String(project.fps), '-i', 'f_%06d.jpg'];
+
+      if (project.audio) {
+        const audioBlob = await getStoredMediaBlob(project.audio);
+        if (audioBlob) {
+          const ext = project.audio.name.toLowerCase().endsWith('.wav') ? 'wav' : 'mp3';
+          await ffmpeg.writeFile(`audio.${ext}`, await fetchFile(audioBlob));
+          args.push('-i', `audio.${ext}`, '-c:a', 'aac', '-b:a', '256k', '-shortest');
+        }
+      }
+
+      args.push('-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'out.mp4');
+
+      ffmpeg.on('progress', ({ progress: p }) => {
+        setProgress(75 + Math.min(24, Math.round(p * 24)));
+      });
+
+      await ffmpeg.exec(args);
+      const data = await ffmpeg.readFile('out.mp4');
+      const rawBytes = data instanceof Uint8Array ? new Uint8Array(data) : new TextEncoder().encode(String(data));
+      const outBlob = new Blob([rawBytes], { type: 'video/mp4' });
+      const url = URL.createObjectURL(outBlob);
+
+      setProgress(100);
+      setOutputUrl(url);
+      setStatus('complete');
+      threeRenderer?.dispose();
+    } catch (err) {
+      threeRenderer?.dispose();
+      setStatus('error');
+      setErrorMsg((err as Error).message || 'Browser MP4 export failed');
+    }
+  };
+
   const startLocalRender = async () => {
     cancelFlagRef.current = false;
     setStatus('rendering');
@@ -45,10 +127,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setErrorMsg('');
     setOutputUrl('');
 
+    const hasServer = await isLocalServerAvailable();
+    if (!hasServer) {
+      await renderInBrowserWasm();
+      return;
+    }
+
     const activeTemplate = VIDEO_TEMPLATES.find((t) => t.id === project.templateId) || VIDEO_TEMPLATES[0];
     const is3D = activeTemplate.engine === '3d';
 
-    // Offscreen render canvas at exact target resolution
     const offCanvas = document.createElement('canvas');
     offCanvas.width = dims.width;
     offCanvas.height = dims.height;
@@ -189,7 +276,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Film className="w-4 h-4 text-violet-400" />
-            <span>Export Local MP4 (FFmpeg)</span>
+            <span>Export MP4 Video</span>
           </div>
           <button onClick={onClose} disabled={status === 'rendering'} className="text-zinc-400 hover:text-white disabled:opacity-40">
             <X className="w-4 h-4" />
@@ -261,7 +348,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
             <div className="flex justify-between">
               <span>Audio Sync:</span>
-              <span className="text-emerald-400">{project.audio ? `${project.audio.name} (320kbps AAC)` : 'Silent (no audio uploaded)'}</span>
+              <span className="text-emerald-400">{project.audio ? `${project.audio.name}` : 'Silent (no audio uploaded)'}</span>
             </div>
           </div>
 
@@ -291,7 +378,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 space-y-2">
               <div className="flex items-center gap-2 font-semibold">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>MP4 Rendered Locally!</span>
+                <span>MP4 Rendered!</span>
               </div>
               <a
                 href={outputUrl}
@@ -319,7 +406,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 onClick={startLocalRender}
                 className="px-4 py-1.5 rounded bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white"
               >
-                Render MP4 Locally
+                Render MP4
               </button>
             </>
           )}

@@ -1,14 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { FolderOpen, Plus, Copy, Trash2, X, Music } from 'lucide-react';
-
-interface ProjectSummary {
-  id: string;
-  name: string;
-  updatedAt: number;
-  templateId: string;
-  audioName: string | null;
-  lyricCount: number;
-}
+import {
+  ProjectSummary,
+  deleteProject,
+  duplicateProject,
+  listProjects,
+} from '../utils/storageClient';
 
 interface ProjectManagerModalProps {
   currentProjectId: string;
@@ -27,8 +24,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   const [newName, setNewName] = useState('');
 
   const loadList = async () => {
-    const res = await fetch('/api/projects');
-    if (res.ok) setProjects(await res.json());
+    setProjects(await listProjects());
   };
 
   useEffect(() => {
@@ -36,13 +32,13 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   }, []);
 
   const handleDuplicate = async (id: string) => {
-    await fetch(`/api/projects/${id}/duplicate`, { method: 'POST' });
+    await duplicateProject(id);
     loadList();
   };
 
   const handleDelete = async (id: string) => {
     if (projects.length <= 1) return;
-    await fetch(`/api/projects/${id}`, { method: 'DELETE' });
+    await deleteProject(id);
     loadList();
   };
 
