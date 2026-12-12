@@ -11,10 +11,18 @@ import {
   Link2,
   Youtube,
   Loader2,
+  Search,
+  Wand2,
 } from 'lucide-react';
 import { CustomizationSettings, LyricLine, ProjectData } from '../types';
 import { AUDIO_FX_PRESETS, FONT_OPTIONS, VIDEO_TEMPLATES } from '../templates';
 import { formatTimecode, parseAutoLyrics, splitPlainLyrics } from '../utils/lyricsParser';
+import {
+  LrclibResult,
+  lrclibItemToLyrics,
+  searchSyncedLyrics,
+  transcribeAudioInBrowser,
+} from '../utils/lyricsExtractor';
 import { isLocalServerAvailable } from '../utils/storageClient';
 
 interface SimpleCreatorPanelProps {
@@ -90,6 +98,14 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
   const [ytBgBoomerang, setYtBgBoomerang] = useState(true);
   const [ytBgBusy, setYtBgBusy] = useState(false);
   const [ytBgMsg, setYtBgMsg] = useState<string | null>(null);
+  const [lrcQuery, setLrcQuery] = useState('');
+  const [lrcBusy, setLrcBusy] = useState(false);
+  const [lrcResults, setLrcResults] = useState<LrclibResult[]>([]);
+  const [lrcMsg, setLrcMsg] = useState<string | null>(null);
+  const [whisperModel, setWhisperModel] = useState<'Xenova/whisper-tiny' | 'Xenova/whisper-base'>('Xenova/whisper-tiny');
+  const [whisperBusy, setWhisperBusy] = useState(false);
+  const [whisperMsg, setWhisperMsg] = useState<string | null>(null);
+  const [whisperPct, setWhisperPct] = useState<number>(0);
   const [hasLocalServer, setHasLocalServer] = useState(false);
 
   useEffect(() => {
@@ -480,6 +496,132 @@ export const SimpleCreatorPanel: React.FC<SimpleCreatorPanelProps> = ({
           <span>Upload LRC / SRT / ASS File</span>
           <input type="file" accept=".lrc,.srt,.ass,.ssa,.txt" className="hidden" onChange={handleLyricsFile} />
         </label>
+
+        {/* Auto-Get Lyrics: 1. Search Synced Lyrics (LRCLIB) + 2. In-Browser AI Transcriber */}
+        <div className="p-2.5 rounded-lg bg-zinc-950/80 border border-zinc-800 space-y-2.5">
+          <div className="text-[11px] font-medium text-zinc-200 flex items-center justify-between">
+            <span>Auto-Get Lyrics (No LRC Needed)</span>
+          </div>
+
+          {/* Search Synced Lyrics by Song/Artist */}
+          <div className="flex gap-1.5">
+            <div className="flex-1 flex items-center gap-1.5 rounded bg-zinc-900 border border-zinc-800 px-2 py-1">
+              <Search className="w-3 h-3 text-emerald-400 shrink-0" />
+              <input
+                value={lrcQuery}
+                onChange={(e) => setLrcQuery(e.target.value)}
+                placeholder={`${project.settings.songTitle || 'Song'} ${project.settings.artistName || ''}`.trim()}
+                className="w-full bg-transparent text-[11px] text-zinc-100 focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={lrcBusy}
+              onClick={async () => {
+                const q = lrcQuery.trim() || `${project.settings.songTitle} ${project.settings.artistName}`.trim();
+                if (!q) return;
+                setLrcBusy(true);
+                setLrcMsg(null);
+                setLrcResults([]);
+                try {
+                  const found = await searchSyncedLyrics(q);
+                  setLrcResults(found);
+                  if (found.length === 0) setLrcMsg('No online lyrics found—try Auto-Transcribe below!');
+                } catch (err) {
+                  setLrcMsg((err as Error).message);
+                } finally {
+                  setLrcBusy(false);
+                }
+              }}
+              className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-[11px] font-medium text-white shrink-0 flex items-center gap-1"
+            >
+              {lrcBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Find LRC'}
+            </button>
+          </div>
+
+          {lrcResults.length > 0 && (
+            <div className="space-y-1 max-h-28 overflow-y-auto">
+              {lrcResults.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    const parsed = lrclibItemToLyrics(item);
+                    if (parsed.length > 0) {
+                      onSetLyrics(parsed);
+                      onSetTapSyncIndex(0);
+                      setLrcResults([]);
+                      setLrcMsg(`Loaded ${parsed.length} lines from "${item.trackName}"!`);
+                    }
+                  }}
+                  className="w-full text-left px-2 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center justify-between gap-2 text-[10px]"
+                >
+                  <span className="truncate text-zinc-200">
+                    {item.trackName} — <span className="text-zinc-400">{item.artistName}</span>
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded shrink-0 font-semibold ${
+                      item.syncedLyrics ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400'
+                    }`}
+                  >
+                    {item.syncedLyrics ? 'SYNCED' : 'PLAIN'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {lrcMsg && <div className="text-[10px] text-zinc-400">{lrcMsg}</div>}
+
+          {/* In-Browser AI Audio Transcriber (Whisper) */}
+          <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
+            <div className="flex gap-1.5">
+              <select
+                value={whisperModel}
+                disabled={whisperBusy}
+                onChange={(e) => setWhisperModel(e.target.value as 'Xenova/whisper-tiny' | 'Xenova/whisper-base')}
+                className="flex-1 rounded bg-zinc-900 border border-zinc-800 px-2 py-1 text-[10px] text-zinc-200"
+              >
+                <option value="Xenova/whisper-tiny">AI Transcribe: Tiny (Fast ~40MB)</option>
+                <option value="Xenova/whisper-base">AI Transcribe: Base (Better ~75MB)</option>
+              </select>
+              <button
+                type="button"
+                disabled={whisperBusy || !project.audio?.url}
+                onClick={async () => {
+                  if (!project.audio?.url) return;
+                  setWhisperBusy(true);
+                  setWhisperPct(0);
+                  setWhisperMsg('Starting local browser AI...');
+                  try {
+                    const lines = await transcribeAudioInBrowser(project.audio.url, whisperModel, (msg, pct) => {
+                      setWhisperMsg(msg);
+                      if (typeof pct === 'number') setWhisperPct(pct);
+                    });
+                    if (lines.length > 0) {
+                      onSetLyrics(lines);
+                      onSetTapSyncIndex(0);
+                    }
+                  } catch (err) {
+                    setWhisperMsg(`Transcribe error: ${(err as Error).message}`);
+                  } finally {
+                    setWhisperBusy(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-[11px] font-medium text-white shrink-0 flex items-center gap-1"
+                title="Extract timestamped lyrics directly from the uploaded song in your browser"
+              >
+                {whisperBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
+                <span>Transcribe</span>
+              </button>
+            </div>
+            {whisperBusy && (
+              <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                <div className="h-full bg-violet-500 transition-all" style={{ width: `${whisperPct}%` }} />
+              </div>
+            )}
+            {whisperMsg && <div className="text-[10px] text-zinc-400 leading-snug">{whisperMsg}</div>}
+          </div>
+        </div>
 
         <textarea
           value={pasteBox}
