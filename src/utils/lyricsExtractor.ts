@@ -50,8 +50,16 @@ async function decodeTo16kMono(audioUrl: string): Promise<Float32Array> {
   return resampled.getChannelData(0);
 }
 
+type TranscriberFn = (
+  audio: Float32Array,
+  opts: { chunk_length_s: number; stride_length_s: number; return_timestamps: boolean }
+) => Promise<{
+  text?: string;
+  chunks?: { timestamp: [number, number | null]; text: string }[];
+}>;
+
 // Cache loaded Whisper pipeline per model in browser memory
-const pipelineCache = new Map<string, unknown>();
+const pipelineCache = new Map<string, TranscriberFn>();
 
 export async function transcribeAudioInBrowser(
   audioUrl: string,
@@ -64,26 +72,19 @@ export async function transcribeAudioInBrowser(
   const { pipeline, env } = await import('@huggingface/transformers');
   env.allowLocalModels = false;
 
-  let transcriber = pipelineCache.get(modelId) as
-    | ((
-        audio: Float32Array,
-        opts: { chunk_length_s: number; stride_length_s: number; return_timestamps: boolean }
-      ) => Promise<{
-        text?: string;
-        chunks?: { timestamp: [number, number | null]; text: string }[];
-      }>)
-    | undefined;
+  let transcriber = pipelineCache.get(modelId);
 
   if (!transcriber) {
     onStatus(`Downloading local AI model (${modelId.replace('Xenova/', '')}, cached after 1st run)...`, 15);
-    transcriber = (await pipeline('automatic-speech-recognition', modelId, {
+    const loaded = await pipeline('automatic-speech-recognition', modelId, {
       dtype: 'q8',
       progress_callback: (info: { status?: string; progress?: number; file?: string }) => {
         if (info.status === 'progress' && typeof info.progress === 'number') {
           onStatus(`Loading ${info.file || 'model'}... ${Math.round(info.progress)}%`, 15 + Math.round(info.progress * 0.45));
         }
       },
-    })) as typeof transcriber;
+    });
+    transcriber = loaded as unknown as TranscriberFn;
     pipelineCache.set(modelId, transcriber);
   }
 
